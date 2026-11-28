@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.14.1] - 2026-11-28
+
+### Fixed
+- `clone_page` không còn thu nhỏ các thẻ của carousel thành những sợi mảnh trên tablet/phone khi lượt đo ở breakpoint hẹp báo số thẻ hiện cùng lúc nhiều hơn hẳn breakpoint rộng hơn (mọi thẻ bị ép vào trong khung nhìn, hoặc lượt đo trỏ nhầm sang một element khác); giá trị đo được như vậy nay bị bỏ, dùng lại giá trị đoán thông thường cho tablet/phone, và chỉ giữ giá trị đo được khi nó không lệch quá 25% so với số đo của breakpoint rộng hơn kế tiếp.
+
 ## [2.14.0] - 2026-11-28
 
 ### Added

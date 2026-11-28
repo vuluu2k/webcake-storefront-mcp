@@ -5,6 +5,11 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.14.1] - 2026-11-28
+
+### Fixed
+- `clone_page` no longer shrinks a carousel's cards into thin mobile slivers when the tablet/phone probe reports far more visible cards than the wider breakpoint (every card squeezed into view, or the probe path naming a different element); such a probed value is now discarded in favor of the usual tablet/phone guess, and is kept only when it stays within 25% of the next wider breakpoint's measurement.
+
 ## [2.14.0] - 2026-11-28
 
 ### Added
