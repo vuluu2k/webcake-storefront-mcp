@@ -1094,12 +1094,19 @@ function carousel(n: any, c: Ctx, children: any[], ks: any[], gap: number) {
   const cw = ws[ws.length >> 1];
   const pct = (v: number) => Math.max(5, Math.min(100, +v.toFixed(2)));
   const desk = pct(n.clipW ? (cw / n.clipW) * 100 : 100 / n.slider);
-  // Not probed (a snapshot from get_clone_script): ~3 cards on a tablet, ~2 on a phone.
-  const guess: Record<string, [number, number]> = { bp3: [Math.max(desk, 31), Math.min(gap, 16)], bp4: [Math.max(desk, 45), Math.min(gap, 12)] };
   const responsive: any = {};
+  let prev = desk;
   for (const bp of ["bp2", "bp3", "bp4"]) {
-    const m = (n.key && c.slides?.[bp]?.[n.key]) || guess[bp];
-    if (m) responsive[bp] = { config: { relSlideWidth: pct(m[0]), columnGap: Math.min(m[1], 120) } };
+    // Not probed (a snapshot from get_clone_script): ~3 cards on a tablet, ~2 on a phone. Nor when the
+    // probe says a narrower screen shows far more cards at once than a wider one (every card squeezed
+    // into the view, or the path names another element there): taken as is, each card would be a
+    // sliver a few px wide with its text one letter per line.
+    const guess = ({ bp3: [Math.max(prev, 31), Math.min(gap, 16)], bp4: [Math.max(prev, 45), Math.min(gap, 12)] } as Record<string, [number, number]>)[bp];
+    const probed = n.key && c.slides?.[bp]?.[n.key];
+    const m = probed && probed[0] >= prev * 0.75 ? probed : guess;
+    if (!m) continue;
+    prev = pct(m[0]);
+    responsive[bp] = { config: { relSlideWidth: prev, columnGap: Math.min(m[1], 120) } };
   }
   note(c, "slider → native carousel (every card kept, cards per view as measured; arrows + swipe)");
   return {
