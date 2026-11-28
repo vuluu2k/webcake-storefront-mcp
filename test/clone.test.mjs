@@ -154,6 +154,22 @@ test("clone: slider → carousel giữ mọi thẻ, số thẻ hiện cùng lúc
   assert.equal(validatePage(out.source).valid, true);
 });
 
+test("clone: carousel không nhận số đo khổ hẹp cho thấy mọi thẻ cùng lúc (thẻ thành sợi mảnh trên mobile)", () => {
+  const cards = Array.from({ length: 12 }, (_, i) => ({ k: "image", x: 60 + i * 334, y: 100, w: 318, h: 400, src: `https://content.pancake.vn/test/c${i}.jpg` }));
+  const build = (slides) => {
+    const slider = { k: "group", dir: "row", key: "8/1", slider: 4, gap: 16, x: 60, y: 100, w: 1320, h: 400, clipW: 1320, kids: cards };
+    const probes = Object.fromEntries(Object.entries(slides).map(([bp, m]) => [bp, { slides: { "8/1": m } }]));
+    const snap = { ...SNAP, probes, sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 600, style: {}, pad: {}, content: slider }] };
+    const car = snapshotToSource(snap).source.sections[0].children[0];
+    assert.equal(car.type, "carousel");
+    return ["bp2", "bp3", "bp4"].map((bp) => car.runtime.responsive[bp]?.config.relSlideWidth);
+  };
+  // Measured as the source shows it (4 → ~3 → ~2 cards): kept.
+  assert.deepEqual(build({ bp2: [25.41, 0], bp3: [33.88, 0], bp4: [43.98, 0] }), [25.41, 33.88, 43.98]);
+  // All 12 cards in the view at tablet/phone width (100/12 %): ~3 / ~2 cards per view instead.
+  assert.deepEqual(build({ bp2: [25.41, 0], bp3: [8.33, 0], bp4: [8.33, 12] }), [25.41, 31, 45]);
+});
+
 test("clone rehost: mọi ảnh (src, nền url có/không ngoặc kép, layer bp, ảnh trong carousel) lên CDN; thử lại, bỏ query; ảnh hỏng bị bỏ và liệt kê", async () => {
   const { rehost } = await import("../dist/tools/clone.js");
   const { buildSection } = await import("../dist/builder/page.js");
