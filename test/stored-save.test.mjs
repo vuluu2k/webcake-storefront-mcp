@@ -81,3 +81,15 @@ test("no AI routes (404): page metadata is the editor's update_page", async () =
   await api.updatePage("A", { name: "Home" });
   assert.deepEqual(posts.map((p) => p.path), ["/A/update_page"]);
 });
+
+test("a created page gets its CSS built at once (POST /page stores the source only): AI route, else /save", async () => {
+  const src = { sections: [header] };
+  const modern = backend({ modern: true });
+  await modern.api.createPage({ name: "P", source: src });
+  assert.deepEqual(modern.posts.map((p) => p.path), ["/page", "/ai/pages/saved/source"]);
+  assert.deepEqual(modern.posts[1].body, {});
+  const old = backend({ modern: false });
+  await old.api.createPage({ name: "P", source: src });
+  assert.deepEqual(old.posts.map((p) => p.path), ["/page", "/save"]);
+  assert.deepEqual(old.posts[1].body.pages, [{ id: "saved", source: JSON.stringify(src) }]);
+});

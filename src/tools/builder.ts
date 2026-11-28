@@ -456,7 +456,7 @@ ONE page per site for type main (homepage) / error / maintain, and slugs are uni
           stats: validation.stats,
           ...(fixed.length ? { fixed } : {}),
           ...(codeSaved ? { custom_code: codeSaved } : {}),
-          ...(metaWarning ? { warning: metaWarning } : {}),
+          ...(metaWarning || created?.css_error ? { warning: [metaWarning, created?.css_error].filter(Boolean).join(" ") } : {}),
         };
       })
   );
