@@ -5,6 +5,11 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.14.2] - 2026-11-28
+
+### Fixed
+- `build_page` now builds the new page's CSS right after creating it, so the first `preview_page` shows the real layout instead of every row stacked in one column; a CSS build failure no longer fails the create and is reported back as a warning.
+
 ## [2.14.1] - 2026-11-28
 
 ### Fixed

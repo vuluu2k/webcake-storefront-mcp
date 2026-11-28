@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.14.2] - 2026-11-28
+
+### Fixed
+- `build_page` nay dựng CSS của trang mới ngay sau khi tạo, nên `preview_page` đầu tiên hiện đúng bố cục thay vì mọi hàng bị xếp dồn vào một cột; nếu dựng CSS thất bại thì việc tạo trang vẫn không bị lỗi, chỉ báo lại dưới dạng warning.
+
 ## [2.14.1] - 2026-11-28
 
 ### Fixed
