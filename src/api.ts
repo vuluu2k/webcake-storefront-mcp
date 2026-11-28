@@ -375,7 +375,26 @@ export class WebcakeCmsApi {
         finalizeForRender({ sections: [buildSection([])] }, await this.getSiteBreakpoints(), await this.getSiteDefaultGrid()),
       );
     if (body.by_ai == null) body.by_ai = BY_AI_MARKER;
-    return this.request("POST", `/api/v1/site/${this.siteId}/page`, { body, timeout: opts?.timeout });
+    const created: any = await this.request("POST", `/api/v1/site/${this.siteId}/page`, { body, timeout: opts?.timeout });
+    // POST /page stores the source but never builds its CSS (app_css, page_controller create_page):
+    // the draft preview showed the new page unstyled (every row stacked in one column) until some
+    // later write's /save built it. Build it now, so the first preview_page is the real page.
+    const id = created?.data?.id ?? created?.id;
+    if (id) {
+      await this.buildPageCss(id, JSON.parse(body.source)).catch((e: any) => {
+        if (created && typeof created === "object") created.css_error = `Page saved, but building its CSS failed: ${e?.message || e}. Any write to the page (or publish) builds it.`;
+      });
+    }
+    return created;
+  }
+  /** Build a stored page's CSS: the AI route's bodiless write (version kept, CSS rebuilt server-side),
+   *  else the editor's /save of that page. */
+  private async buildPageCss(pageId: string, src: any) {
+    const res: any = await this.aiRoute("POST", `/pages/${pageId}/source`, { body: {}, timeout: 120000 });
+    if (res === null) return this.syncPageAfterWrite(pageId, src);
+    const d = res?.data ?? res;
+    if (d?.css_rebuilt === false) throw new Error(d.css_error || "css_rebuilt: false");
+    return res;
   }
   /** Backends whose AI routes predate ai/pages/:id/meta. */
   private aiMetaMissing = false;

@@ -59,7 +59,7 @@ test("a failed page lookup never blocks the create", async () => {
 test("createPage stamps by_ai so the builder can tag AI-authored pages", async () => {
   const client = new WebcakeCmsApi({ baseUrl: "http://x", token: "t", siteId: "s" });
   let sent;
-  client.request = async (_m, _p, opts) => { sent = opts.body; return { data: { id: "new" } }; };
+  client.request = async (_m, p, opts) => { if (p.endsWith("/page")) sent = opts.body; return { data: { id: "new" } }; };
 
   await client.createPage({ name: "AI page" });
   assert.equal(sent.by_ai, BY_AI_MARKER);
