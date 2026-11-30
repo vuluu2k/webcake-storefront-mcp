@@ -265,6 +265,13 @@ export function buildElement(type: string, opts: any = {}) {
     node.runtime = node.runtime || {};
     node.runtime.responsive = opts.responsive;
   }
+  // The slider-product factory reads opts.responsive as its config.responsive ("fixed"/"autofit"):
+  // here that name is the per-breakpoint map, so the caller's config value is the one meant.
+  const rc = node.runtime?.config;
+  if (rc && "responsive" in rc && typeof rc.responsive !== "string") {
+    if (typeof opts.config?.responsive === "string") rc.responsive = opts.config.responsive;
+    else delete rc.responsive;
+  }
   if (Array.isArray(node.bindings) && node.bindings.length) node.bindings = normalizeBindings(node.bindings);
   if (Array.isArray(node.events) && node.events.length) node.events = normalizeEvents(node.events, node.type);
   return node;

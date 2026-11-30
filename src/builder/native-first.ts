@@ -23,6 +23,9 @@ export const NATIVE_ALTERNATIVES: { need: string; elements: string[]; note?: str
   { need: "Blog", elements: ["post-list", "slider-post", "grid-blog"] },
 ];
 
+/** A price in a card's text: 199.000đ, 1,299,000 VND, ₫199, $19.99, 19 €. */
+export const PRICE = /\d[\d.,\s]*\s?(?:₫|đ|vnđ|vnd)(?!\p{L})|(?:₫|\$|€|£|¥)\s?\d|\d\s?(?:\$|€|£|¥)/iu;
+
 export const SITE_CODE_FIELDS = ["code_before_head", "code_before_body", "code_custom_javascript", "code_custom_css"] as const;
 const SCRIPT_FIELDS = ["code_before_head", "code_before_body", "code_custom_javascript"];
 const CSS_FIELDS = ["code_custom_css"];
