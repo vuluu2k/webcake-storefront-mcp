@@ -201,7 +201,10 @@ A bare stack of default elements looks unfinished. Apply real styling:
   and \`opts.specials\`: { products_per_load:8-36, on_hover:"zoom"|"swap", show_rating, show_ribbon }.
   Card frame: cardBackground, cardBorderRadius, cardBoxShadow, cardBorderWidth/cardBorderColor.
   NEVER build a product list from containers of image+name+price (validate_page warns
-  PRODUCT_LIST): it is a frozen copy with no real products, prices, stock or cart. For variations use \`attr\` elements
+  PRODUCT_LIST): it is a frozen copy with no real products, prices, stock or cart. Likewise category
+  tiles are grid-category / slider-category (config.responsive:"fixed" + columns) and blog cards are
+  post-list / slider-post (config.responsive:"fixed" + posts_per_row; show* flags are the integers 0/1).
+  A buy button on the card: specials show_button:true, textQuickBtn, action_add_to_cart:2. For variations use \`attr\` elements
   (attrName:"auto"); steppers are \`quantity-input\` (defaults spinner:"hide-spin").
 - BRAND COLOURS: text = var(--color_04) (black); accent = var(--color_24) (DARK brand) for button
   backgrounds, prices, highlights — consistent accent = looks intentional. (var(--color_00) is WHITE

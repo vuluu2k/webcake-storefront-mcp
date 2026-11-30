@@ -140,6 +140,11 @@ interface StackOpts {
  * that collapses the whole grid to ONE column. Giving them `["left","right"]` makes the
  * renderer emit `justify-self: stretch` so they span the full content column.
  */
+/** A live list's per-row (or per-view) count key: its config.responsive string is kept for it. */
+const LIST_COUNT: Record<string, string> = {
+  "grid-product": "columns", "slider-product": "item_show", "grid-category": "columns",
+  "slider-category": "columns", "post-list": "posts_per_row", "slider-post": "posts_per_row",
+};
 const FILL_WIDTH_TYPES = new Set([
   "grid-product", "slider-product", "cart-items", "order-items", "post-list",
   "grid-category", "grid-blog", "product-gallery", "product-image-carousel",
@@ -950,28 +955,31 @@ function expandNodeToBreakpoints(node: any, site: Record<string, [number, number
     // inherits downward — proper AI-reasoned responsive instead of a flat copy.
     let accStyle: any = rt.style || {};
     let accConfig: any = baseConfig;
-    const PRODUCT_LISTS = node.type === "grid-product" || node.type === "slider-product";
+    const countKey = LIST_COUNT[node.type];
     let colsSet = false;
     for (const [bp, [minW]] of Object.entries(BREAKPOINTS)) {
       const ov = (overrides as any)[bp];
       if (ov && typeof ov === "object") {
         if (ov.style) accStyle = { ...accStyle, ...ov.style };
         if (ov.config) accConfig = { ...accConfig, ...ov.config };
-        if (ov.config && ("columns" in ov.config || "item_show" in ov.config)) colsSet = true;
+        if (ov.config && countKey && countKey in ov.config) colsSet = true;
       }
       const style = clone(accStyle);
       const config = clone(accConfig);
       // Internal build-time markers never get persisted.
       delete config.__row;
       delete config.__cell;
-      // A product list's string is its own setting: grid-product "custom" reads `columns`,
-      // slider-product "fixed" reads `item_show`; dropped, it fell back to auto-fit and ignored them.
-      if (typeof config.responsive !== "string" || !PRODUCT_LISTS) delete config.responsive;
-      // A fixed count with no per-breakpoint one would keep 4–6 cards across a phone: ≤3 on a
-      // tablet, ≤2 on a phone unless the author set them.
-      else if (config.responsive !== "autofit" && !colsSet && (bp === "bp3" || bp === "bp4")) {
-        const key = node.type === "grid-product" ? "columns" : "item_show";
-        if (Number(config[key]) > 0) config[key] = Math.min(Number(config[key]), bp === "bp3" ? 3 : 2);
+      // A list's string is its own setting: grid-product "custom" reads `columns`, slider-product
+      // "fixed" reads `item_show`, post-list "fixed" `posts_per_row`; dropped, it fell back to
+      // auto-fit and ignored them.
+      if (typeof config.responsive !== "string" || !countKey) delete config.responsive;
+      else {
+        // The posts lists spell it "auto_fit", the others "autofit"; the wrong one prints no columns.
+        if (/^auto_?fit$/.test(config.responsive)) config.responsive = countKey === "posts_per_row" ? "auto_fit" : "autofit";
+        // A fixed count with no per-breakpoint one would keep 4–6 cards across a phone: ≤3 on a
+        // tablet, ≤2 on a phone unless the author set them.
+        else if (!colsSet && (bp === "bp3" || bp === "bp4") && Number(config[countKey]) > 0)
+          config[countKey] = Math.min(Number(config[countKey]), bp === "bp3" ? 3 : 2);
       }
       // Shrink oversized fonts / tall images on tablet & mobile by default (author diffs win).
       applyAutoResponsive(node, bp, rt.style || {}, style);
