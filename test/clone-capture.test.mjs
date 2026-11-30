@@ -170,3 +170,37 @@ test("clone capture mobile: what the phone hides / only shows, its font size and
 });
 
 test.after(() => browser?.close());
+
+test("clone capture: thẻ link tới danh mục / bài viết / sản phẩm (không giá) → grid-category / post-list / grid-product; thẻ tính năng giữ container", { skip: !browser && "no local Chrome" }, async () => {
+  const pic = (i, h = 300) => `<img src="${IMG("#" + (i % 9) + "4" + (i % 7))}" style="width:300px;height:${h}px;display:block;border-radius:8px">`;
+  const row = (cards) => `<div style="display:flex;gap:24px">${cards}</div>`;
+  const cat = (i) => `<a href="/collections/c${i}" style="display:block;width:300px;text-decoration:none;color:#222">${pic(i)}<div style="text-align:center;font-size:18px">Danh mục ${i}</div></a>`;
+  const post = (i) => `<a href="/blogs/news/bai-${i}" style="display:block;width:300px;color:#111">${pic(i, 200)}<div style="font-size:13px;color:#888">12/0${i + 1}/2026</div><h3 style="margin:4px 0">Cách phối đồ mùa hè số ${i}</h3><p style="margin:0">Một đoạn tóm tắt ngắn về bài viết này, đủ dài để là một đoạn trích dẫn.</p></a>`;
+  const prod = (i) => `<div style="width:300px"><a href="/products/p${i}">${pic(i, 360)}</a><a href="/products/p${i}" style="display:block">Sản phẩm ${i}</a><div>Liên hệ</div></div>`;
+  const feat = (i) => `<div style="width:300px">${pic(i, 160)}<h4 style="margin:4px 0">Giao nhanh ${i}</h4></div>`;
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.setContent(`<!doctype html><body style="margin:0;font:16px sans-serif">
+<section style="padding:40px 60px">${row([0, 1, 2, 3].map(cat).join(""))}</section>
+<section style="padding:40px 60px">${row([0, 1, 2].map(post).join(""))}</section>
+<section style="padding:40px 60px">${row([0, 1, 2, 3].map(prod).join(""))}</section>
+<section style="padding:40px 60px">${row([0, 1, 2, 3].map(feat).join(""))}</section></body>`);
+    const snap = await capturePage(page, 1440);
+    const out = snapshotToSource(snap);
+    finalizeForRender(out.source);
+    const types = out.source.sections.map((s) => s.children.map((k) => k.type));
+    // The feature row shares the products' band (same background): it stays a plain container.
+    assert.deepEqual(types.flat(), ["grid-category", "post-list", "grid-product", "container"]);
+    const [cg] = out.source.sections[0].children;
+    assert.deepEqual([cg.bp1.config.responsive, cg.bp1.config.columns, cg.bp1.config.gap_column, cg.bp4.config.responsive], ["fixed", 4, 24, "fixed"]);
+    assert.ok(cg.bp4.config.columns <= 2);
+    assert.equal(cg.bp1.config.imageBorderRadius, 8);
+    const [pl] = out.source.sections[1].children;
+    const pc = pl.bp1.config;
+    assert.deepEqual([pc.responsive, pc.posts_per_row, pc.showPublishDate, pc.showDescription, pc.showReadButton, pc.image_align], ["fixed", 3, 1, 1, 0, "top"]);
+    assert.ok(pl.bp4.config.posts_per_row <= 2);
+    assert.ok(out.notes.some((n) => n.startsWith("blog cards → post-list")) && out.notes.some((n) => n.startsWith("category tiles → grid-category")));
+  } finally {
+    await page.close();
+  }
+});

@@ -411,3 +411,42 @@ test("clone: thẻ lẻ ở hàng cuối vào cùng grid-product; nút mua → s
   const snap2 = { ...snap, sections: [{ ...snap.sections[0], content: { ...snap.sections[0].content, kids: [row(0), row(1), banner] } }] };
   assert.deepEqual(snapshotToSource(snap2).source.sections[0].children.map((k) => k.type), ["grid-product", "container"]);
 });
+
+test("clone: thẻ có link (không phải sản phẩm/danh mục/bài viết) giữ container + sự kiện mở link; thẻ không giá, không link không thành grid-product", () => {
+  const card = (i, href) => ({ k: "group", dir: "col", gap: 8, x: 60 + i * 340, y: 0, w: 320, h: 360, href, kids: [
+    { k: "image", x: 60 + i * 340, y: 0, w: 320, h: 300, src: `https://content.pancake.vn/test/f${i}.jpg` },
+    T(60 + i * 340, 310, 320, 20, `Dịch vụ ${i}`),
+  ] });
+  const snapOf = (href) => ({ ...SNAP, sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 400, style: {}, pad: {}, content: { k: "group", dir: "row", key: "3", gap: 20, x: 60, y: 0, w: 1340, h: 360, kids: [0, 1, 2, 3].map((i) => card(i, href && `https://shop.test/pages/s${i}`)) } }] });
+  const linked = snapshotToSource(snapOf(true)).source;
+  assert.ok(!nodes(linked).some((n) => /-(product|category|post)$|post-list/.test(n.type)));
+  const ev = nodes(linked).filter((n) => n.type === "container" && (n.events || []).some((e) => e.action === "open_link" && /\/pages\/s\d$/.test(e.link_target)));
+  assert.equal(ev.length, 4);
+  assert.ok(!nodes(snapshotToSource(snapOf(false)).source).some((n) => /-product$/.test(n.type)));
+});
+
+test("clone: link chỉ là dấu hiệu khi mỗi thẻ mở trang riêng của chính site; link chính là link lớn nhất của thẻ", () => {
+  const tile = (i, { href, text = `Ưu điểm ${i}`, extra = () => [] } = {}) => ({ k: "group", dir: "col", gap: 8, x: 60 + i * 340, y: 0, w: 320, h: 380, href, kids: [
+    { k: "image", x: 60 + i * 340, y: 0, w: 320, h: 300, src: `https://content.pancake.vn/test/t${i}.jpg` },
+    T(60 + i * 340, 310, 320, 20, text), ...extra(i),
+  ] });
+  const types = (kids, url = "https://shop.test/") => nodes(snapshotToSource({ ...SNAP, url, sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 400, style: {}, pad: {}, content: { k: "group", dir: "row", key: "5", gap: 20, x: 60, y: 0, w: 1340, h: 380, kids } }] }).source).map((n) => n.type);
+  const live = (ts) => ts.some((t) => /-(product|category|post)$|post-list/.test(t));
+  // A single-product landing page: every tile's button and picture lead to the one product.
+  assert.ok(!live(types([0, 1, 2].map((i) => tile(i, { href: "https://shop.test/products/ao-thun", extra: (i) => [{ k: "button", x: 60 + i * 340, y: 340, w: 320, h: 40, text: "Mua ngay", href: "https://shop.test/products/ao-thun" }] })))));
+  // Promo tiles that all open the one sale collection.
+  assert.ok(!live(types([0, 1, 2, 3].map((i) => tile(i, { href: "https://shop.test/collections/sale" })))));
+  // Press cards linking to another site's articles; marketplace product links.
+  assert.ok(!live(types([0, 1, 2].map((i) => tile(i, { href: `https://www.bbc.com/news/business-${i}`, text: "Báo chí nói về chúng tôi lần " + i })))));
+  assert.ok(!live(types([0, 1, 2].map((i) => tile(i, { href: `https://shopee.vn/product/1/${i}` })))));
+  // The same tiles on the shop's own site, each to its own page, are the live lists.
+  assert.deepEqual(types([0, 1, 2].map((i) => tile(i, { href: `https://www.shop.test/collections/c${i}` }))).filter((t) => t !== "section"), ["grid-category"]);
+  // A priced card whose small vendor link comes before the product link is still a product.
+  const priced = (i) => tile(i, { text: `Giày ${i}`, extra: (i) => [
+    T(60 + i * 340, 334, 100, 16, "Nike", { href: "https://shop.test/collections/nike" }),
+    T(60 + i * 340, 352, 320, 20, "1.299.000₫", { href: `https://shop.test/products/g${i}` }),
+  ] });
+  assert.ok(types([0, 1, 2].map(priced)).includes("grid-product"));
+  // Dates vs titles.
+  assert.ok(types([0, 1, 2].map((i) => tile(i, { href: `https://shop.test/blogs/news/b${i}`, text: "Marketing 101 cho người mới bắt đầu" }))).includes("post-list"));
+});

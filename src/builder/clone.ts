@@ -281,6 +281,13 @@ export async function captureInPage(opts: any = {}): Promise<any> {
   // whether it shows there (probeView) — `tags` guards against a re-rendered, different tree.
   const tags: Record<string, string> = {};
   const hiddenKeys: string[] = [];
+  // A link around a block (a whole card, a picture) → its target on the node: a click event, and what
+  // the converter reads a card's kind from (/products/…, /collections/…, /blogs/…).
+  const linked = (el: any, n: any) => {
+    const h = el.tagName.toUpperCase() === "A" ? el.getAttribute("href") || "" : "";
+    if (n && !n.href && h && !/^(#|javascript:)/i.test(h)) n.href = abs(h);
+    return n;
+  };
   const node = (el: any): any => {
     const n = nodeOf(el);
     if (n) {
@@ -306,10 +313,10 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       if (s0.display === "none" && hiddenKeys.length < 400 && ((el.textContent || "").trim() || el.querySelector("img,svg,picture"))) hiddenKeys.push(keyOf(el));
       if (s0.display === "none" || s0.visibility === "hidden" || Number(s0.opacity) === 0 || s0.overflow !== "visible" || s0.clip !== "auto") return null;
       const kids = arr(el.children).map(node).filter(Boolean);
-      if (kids.length < 2) return kids[0] || null;
+      if (kids.length < 2) return linked(el, kids[0] || null);
       const x = Math.min(...kids.map((k) => k.x));
       const y = Math.min(...kids.map((k) => k.y));
-      return arrange(kids, { x, y, w: Math.max(...kids.map((k) => k.x + k.w)) - x, h: Math.max(...kids.map((k) => k.y + k.h)) - y }, keyOf(el));
+      return linked(el, arrange(kids, { x, y, w: Math.max(...kids.map((k) => k.x + k.w)) - x, h: Math.max(...kids.map((k) => k.y + k.h)) - y }, keyOf(el)));
     }
     const s = cs(el);
     const r = box(el);
@@ -422,7 +429,7 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     if (!kids.length) return painted(b) && r.h > 3 ? { k: "box", ...r, style: b, pad: pads(s) } : null;
     const content = kids.length === 1 ? kids[0] : arrange(kids, r, keyOf(el));
     if (slider && content.k === "group" && content.dir === "row") Object.assign(content, { slider, clipW: clip.w });
-    return painted(b) ? { k: "box", ...r, style: b, pad: pads(s), content } : content;
+    return linked(el, painted(b) ? { k: "box", ...r, style: b, pad: pads(s), content } : content);
   };
 
   // A pass at a narrower width (PROBE_SCRIPT): capture just these elements if they show now and
@@ -872,25 +879,60 @@ function withView(sp: any, n: any, c: Ctx) {
 // own grid-product / slider-product (live products, cart, quick view), not a container of copies.
 const parts = (n: any): any[] => (n ? [n, ...[n.content, n.body, ...(n.kids || [])].flatMap(parts)] : []);
 const struck = (t: any) => /line-through/.test(t.style?.textDecoration || "") || /^<s>.*<\/s>$/.test(t.html || "");
-/** A captured product card: its main visual is a picture (not an icon — a pricing plan, a voucher),
- *  one short text is a price (not a sentence holding an amount), little text overall. */
-export function productCard(n: any): boolean {
-  if (!n || n.k === "image" || !(n.w > 0 && n.h > 0)) return false;
-  const ps = parts(n);
-  const texts = ps.filter((p) => p.k === "text" || p.k === "button");
-  const pic = ps.some((p) => (p.k === "image" || p.style?.bgImage) && p.w >= n.w * 0.6 && p.w * p.h >= n.w * n.h * 0.25);
-  const price = texts.some((t) => t.k === "text" && String(t.text || "").trim().length <= 40 && PRICE.test(t.text || ""));
-  return pic && price && texts.reduce((s, t) => s + String(t.text || "").length, 0) <= 400;
+/** What a link opens, read from the common shop URL shapes (Shopify, Haravan, WooCommerce): a product,
+ *  a post, a product category (not a brand/type filter, not WordPress's blog /category/). A Webcake
+ *  source links by bare slug: no kind, the price decides. */
+const LINK_KINDS: [string, RegExp][] = [
+  ["product", /\/(products?|san-pham)\/[^/]+/i],
+  ["post", /\/blogs\/[^/]+\/[^/]+|\/(blog|news|tin-tuc|posts?|bai-viet|articles?)\/[^/]+/i],
+  ["category", /\/(collections?|product-category|danh-muc)\/(?!(vendors|types)\b)[^/]+/i],
+];
+/** Tags every link to the source's own site with what it opens (snapshotToSource, once). A link to
+ *  another site (press, a marketplace, social posts) names nothing of this shop's. */
+function tagLinks(n: any, host: string) {
+  if (!n || typeof n !== "object") return;
+  if (n.href) {
+    try {
+      const u = new URL(n.href, "http://x");
+      const hit = (!host || u.host === "x" || u.host.replace(/^www\./, "") === host) && LINK_KINDS.find(([, re]) => re.test(u.pathname));
+      if (hit) n.hrefKind = hit[0];
+    } catch {}
+  }
+  for (const k of [n.content, n.body, ...(n.kids || [])]) tagLinks(k, host);
 }
-/** The cards of a row of product cards of about the same width (desktop ones), else none. */
-const rowCards = (n: any): any[] => {
+/** A card's own link: the largest linked part (the card itself, its picture, then its title), not a
+ *  small vendor/tag link or a button. */
+const mainLink = (n: any) => parts(n).filter((p) => p.href && p.k !== "button").sort((a, b) => b.w * b.h - a.w * a.h)[0];
+const linkKind = (n: any): string | undefined => mainLink(n)?.hrefKind;
+/** A card's main visual is a picture (not an icon — a pricing plan, a voucher, a feature). */
+const picCard = (n: any) => !!n && n.k !== "image" && n.w > 0 && n.h > 0 && parts(n).some((p) => (p.k === "image" || p.style?.bgImage) && p.w >= n.w * 0.6 && p.w * p.h >= n.w * n.h * 0.25);
+const textLen = (n: any) => parts(n).reduce((s, p) => s + (p.k === "text" || p.k === "button" ? String(p.text || "").length : 0), 0);
+const priced = (n: any) => parts(n).some((t) => t.k === "text" && String(t.text || "").trim().length <= 40 && PRICE.test(t.text || ""));
+/** A captured product card: a picture, little text, and a short price (not a sentence holding an amount)
+ *  or a link to a product page ("Liên hệ" instead of a price). */
+export function productCard(n: any): boolean {
+  if (!picCard(n) || textLen(n) > 400) return false;
+  const kind = linkKind(n);
+  return kind === "product" || (kind !== "post" && kind !== "category" && priced(n));
+}
+/** A category tile: a picture and its name (a short label), linking to a category. */
+const categoryCard = (n: any) => picCard(n) && textLen(n) >= 2 && textLen(n) <= 60 && !priced(n) && linkKind(n) === "category";
+/** A blog card: a picture, a title (maybe a date, an excerpt), linking to a post. */
+const postCard = (n: any) => picCard(n) && textLen(n) >= 10 && textLen(n) <= 600 && !priced(n) && linkKind(n) === "post";
+const CARDS: Record<string, (n: any) => boolean> = { products: productCard, categories: categoryCard, posts: postCard };
+/** The cards of a row of one kind of card of about the same width (desktop ones), else none. */
+const rowCards = (n: any, is: (n: any) => boolean = productCard): any[] => {
   if (n?.k !== "group" || n.dir !== "row" || n.mobileOnly) return [];
   const ks = (n.kids || []).filter((k: any) => k && !k.mobileOnly);
-  if (ks.length < 2 || !ks.every(productCard)) return [];
+  if (ks.length < 2 || !ks.every(is)) return [];
+  // Cards known by their link only must each open their own page: feature tiles that all lead to
+  // the one product (a single-product landing page) or to one sale collection are not a list.
+  if ((is !== productCard || !ks.every(priced)) && new Set(ks.map((k: any) => mainLink(k)?.href)).size < ks.length) return [];
   const ws = ks.map((k: any) => k.w);
   return Math.max(...ws) <= Math.min(...ws) * 1.3 ? ks : [];
 };
-const cardRow = (n: any) => rowCards(n).length > 0;
+/** Which list a row of cards is (products, categories, posts), if any. */
+const rowKind = (n: any) => Object.keys(CARDS).find((k) => rowCards(n, CARDS[k]).length > 0);
 /** Consecutive rows of cards (a wrapped grid) → one `products` node. A lone row stays a row (the row
  *  branch takes it when it holds 3+ cards or is a slider). The last row's one leftover card (9 products
  *  in rows of 4) is a band of its own, not a row: it joins the list instead of staying a copied card. */
@@ -898,14 +940,15 @@ function withLists(kids: any[]): any[] {
   const out: any[] = [];
   for (let k of kids) {
     const prev = out[out.length - 1];
-    const w = prev && rowCards(prev.k === "products" ? prev.rows[0] : prev)[0]?.w;
-    if (k && !(k.k === "group" && k.dir === "row") && !k.mobileOnly && w && Math.max(k.w, w) <= Math.min(k.w, w) * 1.3 && productCard(k))
+    const kind = prev?.k === "list" ? prev.kind : rowKind(prev);
+    const w = kind && rowCards(prev.k === "list" ? prev.rows[0] : prev, CARDS[kind])[0]?.w;
+    if (k && !(k.k === "group" && k.dir === "row") && !k.mobileOnly && w && Math.max(k.w, w) <= Math.min(k.w, w) * 1.3 && CARDS[kind](k))
       k = { k: "group", dir: "row", lone: true, gap: prev.gap, x: k.x, y: k.y, w: k.w, h: k.h, kids: [k] };
-    if ((k?.lone || cardRow(k)) && (prev?.k === "products" || cardRow(prev))) {
-      const rows = prev.k === "products" ? [...prev.rows, k] : [prev, k];
+    if (kind && (k?.lone || rowKind(k) === kind)) {
+      const rows = prev.k === "list" ? [...prev.rows, k] : [prev, k];
       const x = Math.min(...rows.map((r) => r.x));
       const y = rows[0].y;
-      out[out.length - 1] = { k: "products", key: rows[0].key, gap: rows[0].gap, x, y, w: Math.max(...rows.map((r) => r.x + r.w)) - x, h: k.y + k.h - y, rows };
+      out[out.length - 1] = { k: "list", kind, key: rows[0].key, gap: rows[0].gap, x, y, w: Math.max(...rows.map((r) => r.x + r.w)) - x, h: k.y + k.h - y, rows };
     } else out.push(k);
   }
   return out;
@@ -916,14 +959,110 @@ const RATIOS = ["1/1", "4/5", "3/4", "2/3", "9/16", "5/4", "4/3", "3/2", "16/9"]
 const ratio = (r: string) => { const [a, b] = r.split("/").map(Number); return a / b; };
 const ratioOf = (w: number, h: number) => RATIOS.reduce((a, b) => (Math.abs(ratio(b) - w / h) < Math.abs(ratio(a) - w / h) ? b : a));
 
-function productList(n: any, c: Ctx): any {
-  const rows: any[][] = (n.rows || [n]).map((r: any) => (r.lone ? r.kids : rowCards(r)).sort((a: any, b: any) => a.x - b.x));
+/** A list's cards row by row (left to right), its count per row (or per view), counted as cloned text. */
+function listCards(n: any, c: Ctx, is: (n: any) => boolean) {
+  const rows: any[][] = (n.rows || [n]).map((r: any) => (r.lone ? r.kids : rowCards(r, is)).sort((a: any, b: any) => a.x - b.x));
   const cards = rows.flat();
   c.text += cards.reduce((s, k) => s + parts(k).reduce((t, p) => t + (p.k === "text" || p.k === "button" ? String(p.text || "").replace(/\s+/g, "").length : 0), 0), 0);
   const per = n.slider || rows[0].length;
-  const slide = !!n.slider && n.slider < cards.length;
   const gx = Math.max(0, Math.min(n.gap ?? n.rows?.[0]?.gap ?? 24, 80));
   const gy = n.rows?.length > 1 ? Math.max(0, Math.min(n.rows[1].y - (n.rows[0].y + n.rows[0].h), 80)) : gx;
+  const slide = !!n.slider && n.slider < cards.length;
+  return { rows, cards, per, gx, gy, slide };
+}
+/** Cards per row (grid) / in view (slider) at each width: measured, else ~3 on a tablet, 2 on a phone. */
+function countByBp(n: any, c: Ctx, per: number, slide: boolean, key: string) {
+  const guess: Record<string, number> = { bp2: per, bp3: Math.min(per, 3), bp4: Math.min(per, 2) };
+  const responsive: any = {};
+  for (const bp of ["bp2", "bp3", "bp4"]) {
+    const s = n.key && c.slides?.[bp]?.[n.key];
+    const m = slide ? (s && s[0] > 0 ? Math.round(100 / s[0]) : undefined) : n.key ? c.columns?.[bp]?.[n.key] : undefined;
+    responsive[bp] = { config: { [key]: Math.max(1, Math.min(per, m || guess[bp])) } };
+  }
+  return responsive;
+}
+/** A card's picture (the largest), its texts top to bottom, its own box paint. */
+function cardLook(card: any) {
+  const ps = parts(card).sort((a, b) => a.y - b.y || a.x - b.x);
+  const pic = ps.filter((p) => p.k === "image" || p.style?.bgImage).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  const cs = card.k === "box" ? card.style || {} : {};
+  return { ps, pic, texts: ps.filter((p) => p.k === "text" && String(p.text || "").trim()), cs };
+}
+const fontKeys = (st: any, pre: string, size = "FontSize") => ({
+  ...(st?.color ? { [`${pre}Color`]: st.color } : {}),
+  ...(st?.fontSize ? { [`${pre}${size}`]: st.fontSize } : {}),
+  ...(st?.fontWeight && st.fontWeight !== "400" ? { [`${pre}FontWeight`]: String(st.fontWeight) } : {}),
+});
+
+/** Category tiles → grid-category / slider-category: the store's own top-level categories. */
+function categoryList(n: any, c: Ctx): any {
+  const { cards, per, gx, gy, slide } = listCards(n, c, categoryCard);
+  const { pic, texts, cs } = cardLook(cards[0]);
+  const { color, fontSize, fontWeight, textAlign } = fontStyle(c, texts[0]?.style);
+  const config: any = {
+    responsive: "fixed", columns: per, gap_column: gx, gap_row: gy,
+    ...(pic?.w && pic?.h ? { image_ratio: ratioOf(pic.w, pic.h) } : {}),
+    ...(pic?.radius || pic?.style?.radius ? { imageBorderRadius: pic.radius || pic.style.radius } : {}),
+    ...(cs.bg ? { cardBackground: cs.bg } : {}),
+    ...(cs.radius ? { cardBorderRadius: cs.radius } : {}),
+  };
+  note(c, `category tiles → ${slide ? "slider-category" : "grid-category"}: it shows THIS store's top-level categories (create them, or pick some in specials.showCategories)`);
+  return {
+    type: slide ? "slider-category" : "grid-category",
+    opts: {
+      width: n.w, align: "fill", config,
+      // The name inherits the element's own text style (no name keys).
+      style: Object.fromEntries(Object.entries({ color, fontSize, fontWeight, textAlign }).filter(([, v]) => v)),
+      // The renderer adds the store's default "All" category as a tile unless told not to.
+      specials: { isDisabelCategoryAll: true },
+      responsive: countByBp(n, c, per, slide, "columns"),
+    },
+  };
+}
+
+const DATE = /\b\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}\b|\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}\s+tháng\s*\d{1,2}|\b(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?)\.?\s+\d{1,2}\b/i;
+/** Blog cards → post-list / slider-post: the blog's own newest articles. */
+function postList(n: any, c: Ctx): any {
+  const { cards, per, gx, slide } = listCards(n, c, postCard);
+  const card = cards[0];
+  const { pic, texts, cs } = cardLook(card);
+  const date = texts.find((t) => DATE.test(t.text) && t.text.length <= 40);
+  const rest = texts.filter((t) => t !== date && !(t.k === "button"));
+  const title = rest.find((t) => t.text.trim().length >= 10) || rest[0];
+  const excerpt = rest.find((t) => t !== title && t.y > (title?.y ?? 0) && t.text.trim().length >= 40);
+  const read = parts(card).find((p) => p.k === "button" && String(p.text || "").trim().length <= 30);
+  // The text block's inset: from the picture to the first text under it; a centred caption has no side one.
+  const first = pic ? texts.find((t) => t.y >= pic.y + pic.h - 2) : undefined;
+  const below = pic && first ? Math.max(0, first.y - (pic.y + pic.h)) : 24;
+  const side = /center|right/.test(title?.style?.textAlign || "") ? 0 : title ? Math.max(0, Math.min(title.x - card.x, 48)) : 24;
+  const config: any = {
+    responsive: "fixed", posts_per_row: per, spacing_between_posts: gx,
+    image_align: "top", layout: 1,
+    ...(pic?.w && pic?.h ? { image_ratio: ratioOf(pic.w, pic.h) } : {}),
+    ...(pic?.radius || pic?.style?.radius ? { imageBorderRadius: pic.radius || pic.style.radius } : {}),
+    ...(cs.radius ? { cardBorderRadius: cs.radius } : {}),
+    ...(cs.bg ? { background_post: cs.bg } : {}),
+    // The text block's inset as the source has it (the default 24px pads a flush caption).
+    text_padding: side, text_padding_y: Math.min(below, 48),
+    ...fontKeys(title?.style, "title"),
+    ...(title?.style?.textAlign ? { text_align: title.style.textAlign } : {}),
+    // Show flags are the integers 0/1 (the renderer compares `== 1`).
+    showPublishDate: date ? 1 : 0, ...fontKeys(date?.style, "date"),
+    showDescription: excerpt ? 1 : 0, ...fontKeys(excerpt?.style, "description"),
+    showCategory: 0, showReadButton: read ? 1 : 0,
+  };
+  note(c, `blog cards → ${slide ? "slider-post" : "post-list"}: it shows THIS site's newest articles (write some, or set specials.category_id)`);
+  return {
+    type: slide ? "slider-post" : "post-list",
+    opts: {
+      width: n.w, align: "fill", config,
+      specials: { numbers_posts_to_show: Math.max(per, Math.min(24, cards.length)), ...(slide ? {} : { posts_display_by: 1 }), ...(read ? { readButtonText: String(read.text).trim() } : {}) },
+      responsive: countByBp(n, c, per, slide, "posts_per_row"),
+    },
+  };
+}
+function productList(n: any, c: Ctx): any {
+  const { cards, per, gx, gy, slide } = listCards(n, c, productCard);
   // The first card's look: its picture, its name (first plain text), its price.
   const card = cards[0];
   const ps = parts(card).sort((a, b) => a.y - b.y || a.x - b.x);
@@ -964,14 +1103,7 @@ function productList(n: any, c: Ctx): any {
       ...(bb ? { addToCartBorderWidth: +bb[1], addToCartBorderColor: bb[2] } : {}),
     } : {}),
   };
-  // Cards per row (grid) / in view (slider) at each width: measured, else ~3 on a tablet, 2 on a phone.
-  const guess: Record<string, number> = { bp2: per, bp3: Math.min(per, 3), bp4: Math.min(per, 2) };
-  const responsive: any = {};
-  for (const bp of ["bp2", "bp3", "bp4"]) {
-    const s = n.key && c.slides?.[bp]?.[n.key];
-    const m = slide ? (s && s[0] > 0 ? Math.round(100 / s[0]) : undefined) : n.key ? c.columns?.[bp]?.[n.key] : undefined;
-    responsive[bp] = { config: { [slide ? "item_show" : "columns"]: Math.max(1, Math.min(per, m || guess[bp])) } };
-  }
+  const responsive = countByBp(n, c, per, slide, slide ? "item_show" : "columns");
   note(c, `product list → ${slide ? "slider-product" : "grid-product"}: it shows THIS store's products (add products if the store has none); the source's cards are not copied`);
   return {
     type: slide ? "slider-product" : "grid-product",
@@ -984,8 +1116,13 @@ function productList(n: any, c: Ctx): any {
   };
 }
 
+const LISTS: Record<string, (n: any, c: Ctx) => any> = { products: productList, categories: categoryList, posts: postList };
 function spec(n: any, c: Ctx, area?: Area): any {
-  return n ? withView(specOf(n, c, area), n, c) : null;
+  if (!n) return null;
+  const sp = withView(specOf(n, c, area), n, c);
+  // A linked card / picture opens its target like the source (text and buttons carry their own).
+  const events = (sp?.type === "container" || sp?.type === "image") && !sp.opts?.events && link(n.href);
+  return events ? { ...sp, opts: { ...sp.opts, events, style: { ...(sp.opts?.style || {}), cursor: "pointer" } } } : sp;
 }
 function specOf(n: any, c: Ctx, area?: Area): any {
   if (!n) return null;
@@ -1102,10 +1239,11 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       if (inside.type === "container" && !inside.opts?.style?.background) return { ...inside, opts: { ...(inside.opts || {}), ...own, style: { ...(inside.opts?.style || {}), ...style } } };
       return { type: "container", autoRows: true, opts: { style, ...own }, children: [inside] };
     }
-    case "products":
-      return productList(n, c);
+    case "list":
+      return LISTS[n.kind](n, c);
     case "group": {
-      if (rowCards(n).length >= (n.slider ? 2 : 3)) return productList(n, c);
+      const kind = rowKind(n);
+      if (kind && rowCards(n, CARDS[kind]).length >= (n.slider ? 2 : 3)) return LISTS[kind](n, c);
       if (n.dir === "row") {
         // Each column runs from its child's left edge to the next child's (the last one to the
         // row's right edge), so space-between / offsets survive; the child is aligned inside it.
@@ -1316,6 +1454,9 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
   const per = (f: string) => (Object.keys(pr).length ? Object.fromEntries(Object.entries(pr).map(([bp, r]) => [bp, r?.[f] || {}])) : undefined);
   const insets = snap?.insets || per("insets");
   const c: Ctx = { pageBg: snap?.pageBg, columns: snap?.columns || per("columns"), slides: snap?.slides || per("slides"), view: per("view"), notes: {}, text: 0, fonts: {}, images: [], W: snap?.viewport?.w || 1440 };
+  let host = "";
+  try { host = snap?.url ? new URL(snap.url).host.replace(/^www\./, "") : ""; } catch {}
+  for (const n of [...(snap?.sections || []), ...Object.values(pr).flatMap((r: any) => Object.values(r?.nodes || {}))]) tagLinks(n, host);
   const extras = mobileOnly(snap?.sections || [], pr, c);
   if (extras) note(c, `${extras} element(s) shown only on tablet/phone (hidden on desktop) kept, hidden on desktop`);
   const white = (col?: string) => !col || /^rgba?\(255, 255, 255(, 1)?\)$/.test(col);
