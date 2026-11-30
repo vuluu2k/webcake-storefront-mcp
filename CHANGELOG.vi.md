@@ -5,6 +5,14 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.15.0] - 2026-11-30
+
+### Changed
+- feat(clone): link về site nguồn mở route của cửa hàng; sửa auto-release bị chặn (#25)
+- feat(clone): ô danh mục → grid-category, thẻ bài viết → post-list, sản phẩm nhận cả theo link; thẻ có link giữ click (#24)
+- fix(clone): thẻ lẻ hàng cuối vào cùng grid-product, nút mua thành nút giỏ hàng, nhận thêm kiểu giá (#23)
+- feat(clone): danh sách sản phẩm thành grid-product / slider-product, không còn container chép thẻ (#22)
+
 ## [2.14.2] - 2026-11-28
 
 ### Fixed
