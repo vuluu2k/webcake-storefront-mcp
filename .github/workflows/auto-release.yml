@@ -208,19 +208,29 @@ jobs:
           EOF
           )
 
-          claude -p "$PROMPT" \
+          # A failed Claude run (an expired CLAUDE_CODE_OAUTH_TOKEN, an outage) must not block the
+          # release and the deploy behind it: show why, then fall back to the commit subjects.
+          if ! claude -p "$PROMPT" \
             --output-format text \
             --allowedTools "Bash(git log:*)" \
             --allowedTools "Bash(git diff:*)" \
             --allowedTools "Read" \
             --allowedTools "Write" \
             --permission-mode acceptEdits \
-            > .claude_output.log
+            > .claude_output.log 2>&1; then
+            echo "::warning::Claude changelog failed (refresh the CLAUDE_CODE_OAUTH_TOKEN secret?) — using commit subjects."
+            head -c 2000 .claude_output.log >&2 || true
+            rm -f .release_notes.md .release_notes.vi.md # never publish a half-written entry
+          fi
 
           if [ ! -s .release_notes.md ]; then
-            echo "Claude did not produce .release_notes.md" >&2
-            cat .claude_output.log >&2
-            exit 1
+            echo "Claude did not produce .release_notes.md — writing it from the commit subjects." >&2
+            {
+              echo "## [${NEW_VERSION}] - ${REL_DATE}"
+              echo ""
+              echo "### Changed"
+              git log --no-merges --format='- %s' $RANGE -- src/ | grep -v 'chore(release)' || true
+            } > .release_notes.md
           fi
           if [ ! -s .release_notes.vi.md ]; then
             echo "No .release_notes.vi.md — falling back to the English entry for CHANGELOG.vi.md." >&2

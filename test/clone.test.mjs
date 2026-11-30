@@ -66,7 +66,7 @@ test("clone: link cả khối → text + open_link (giữ màu), tel: → phone_
   const all = nodes(snapshotToSource(SNAP).source);
   const about = all.find((n) => n.specials?.text === "About");
   assert.equal(about.events[0].action, "open_link");
-  assert.equal(about.events[0].link_target, "https://example.com/about");
+  assert.equal(about.events[0].link_target, "/about"); // the source site's own page → this store's
   assert.ok(!/<a /.test(about.specials.text));
   assert.equal(all.find((n) => n.specials?.text === "Call").events[0].action, "phone_call");
   const form = all.find((n) => n.type === "form");
@@ -449,4 +449,49 @@ test("clone: link chỉ là dấu hiệu khi mỗi thẻ mở trang riêng của
   assert.ok(types([0, 1, 2].map(priced)).includes("grid-product"));
   // Dates vs titles.
   assert.ok(types([0, 1, 2].map((i) => tile(i, { href: `https://shop.test/blogs/news/b${i}`, text: "Marketing 101 cho người mới bắt đầu" }))).includes("post-list"));
+});
+
+test("clone: link về chính site nguồn → đường dẫn của cửa hàng (sản phẩm/danh mục/bài/trang); link site khác giữ nguyên; danh mục Webcake /categories/ được nhận", () => {
+  const out = snapshotToSource({ ...SNAP, url: "https://www.shop.test/", sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 300, style: {}, pad: {}, content: { k: "group", dir: "col", gap: 8, x: 60, y: 0, w: 600, h: 300, kids: [
+    T(60, 0, 200, 20, "Áo", { href: "https://shop.test/collections/ao/products/ao-thun?variant=1" }),
+    T(60, 30, 200, 20, "Sale", { href: "https://shop.test/collections/sale" }),
+    T(60, 60, 200, 20, "Bài", { href: "https://www.shop.test/blogs/news/phoi-do" }),
+    T(60, 90, 200, 20, "Giới thiệu", { href: "https://shop.test/pages/gioi-thieu#team" }),
+    T(60, 120, 200, 20, "FB", { href: "https://facebook.com/shop.test/posts/1" }),
+    T(60, 150, 400, 20, "Xem chi tiết", { html: '<p>Xem <a href="https://shop.test/products/quan?a=1&amp;b=2">quần</a> và <a href="https://other.test/x">đây</a></p>' }),
+  ] } }] });
+  const ts = nodes(out.source).filter((n) => n.type === "text");
+  assert.deepEqual(ts.slice(0, 5).map((n) => n.events?.[0]?.link_target), ["/products/ao-thun", "/categories/sale", "/blog/post/phoi-do", "/gioi-thieu#team", "https://facebook.com/shop.test/posts/1"]);
+  assert.match(ts[5].specials.text, /href="\/products\/quan" .*href="https:\/\/other\.test\/x"|href="\/products\/quan">quần<\/a> và <a href="https:\/\/other\.test\/x"/);
+  assert.ok(out.notes.some((n) => /link\(s\) to the source site now open this store's own routes/.test(n)));
+  // A Webcake source's category tiles (/categories/<slug>) are category tiles too.
+  const tile = (i) => ({ k: "group", dir: "col", gap: 8, x: 60 + i * 340, y: 0, w: 320, h: 340, href: `https://shop.test/categories/c${i}`, kids: [
+    { k: "image", x: 60 + i * 340, y: 0, w: 320, h: 300, src: `https://content.pancake.vn/test/k${i}.jpg` }, T(60 + i * 340, 310, 320, 20, `Nhóm ${i}`)] });
+  const g = snapshotToSource({ ...SNAP, url: "https://shop.test/", sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 400, style: {}, pad: {}, content: { k: "group", dir: "row", key: "4", gap: 20, x: 60, y: 0, w: 1340, h: 340, kids: [0, 1, 2].map(tile) } }] });
+  assert.ok(nodes(g.source).some((n) => n.type === "grid-category"));
+});
+
+test("clone link: lọc tag của collection, /blog/<danh mục> Webcake, anchor cùng trang, file, /collections/all, phần tử chỉ có trên mobile", () => {
+  const links = [
+    ["https://shop.test/collections/sale/red", "/categories/sale"],
+    ["https://shop.test/product-category/ao/ao-thun", "/categories/ao-thun"],
+    ["https://shop.test/blog/tin-tuc", "/blog/tin-tuc"],
+    ["https://shop.test/blogs/news/tagged/sale", "/blogs/news/tagged/sale"],
+    ["https://shop.test/trang-chu#team", "#team"],
+    ["https://shop.test/cdn/shop/files/catalog.pdf", "https://shop.test/cdn/shop/files/catalog.pdf"],
+    ["https://shop.test/collections/all", "https://shop.test/collections/all"],
+  ];
+  const kids = links.map(([href], i) => T(60, i * 30, 200, 20, `L${i}`, { href }));
+  kids.push(T(60, 300, 200, 20, "JS", { href: "https://shop.test/trang-chu#" }));
+  kids.push(T(60, 330, 300, 20, "Q", { html: '<p><a href="https://shop.test/tim?q=&quot;ao&quot;">tìm</a></p>' }));
+  const mobile = T(60, 400, 200, 20, "Mobile", { href: "https://shop.test/products/m1", key: "1/0/9" });
+  const snap = { ...SNAP, url: "https://shop.test/trang-chu", probes: { bp4: { extra: { "1/0/9": mobile } } },
+    sections: [{ k: "section", key: "1", x: 0, y: 0, w: 1440, h: 500, style: {}, pad: {}, content: { k: "group", key: "1/0", dir: "col", gap: 8, x: 60, y: 0, w: 600, h: 400, kids } }] };
+  const out = snapshotToSource(snap);
+  const ts = nodes(out.source).filter((n) => n.type === "text");
+  const byText = (t) => ts.find((n) => String(n.specials?.text || "").includes(t));
+  links.forEach(([, want], i) => assert.equal(byText(`L${i}`)?.events?.[0]?.link_target, want, `L${i}`));
+  assert.equal(byText("JS").events, undefined);
+  assert.match(byText("tìm").specials.text, /href="\/tim\?q=%22ao%22"/);
+  assert.equal(byText("Mobile")?.events?.[0]?.link_target, "/products/m1");
 });
