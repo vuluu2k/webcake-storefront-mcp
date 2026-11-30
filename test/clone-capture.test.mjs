@@ -2,6 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { capturePage, snapshotToSource } from "../dist/builder/clone.js";
+import { finalizeForRender } from "../dist/builder/page.js";
 
 let chromium;
 try {
@@ -107,15 +108,17 @@ test("clone capture: consent closed, smooth scroll, sr-only out of the base, sli
     assert.ok(JSON.stringify(out.source).includes("url(https://example.com/a_%281%29.jpg)"));
     assert.ok(JSON.stringify(out.source).includes('"type":"input-search"'), "header search box → input-search");
     assert.ok(out.stats.text_coverage_pct >= 90, `coverage ${out.stats.text_coverage_pct}`);
-    // 8 cards, 4 in view → the builder's carousel holding all 8, each 300/1320 of the window
-    const car = [];
-    const g = (n) => (n.type === "carousel" && car.push(n), (n.children || []).forEach(g));
+    // 8 product cards (picture + price), 4 in view → the store's own slider-product, 4 per view,
+    // fewer on a phone as measured; not a carousel of copied cards
+    const found = [];
+    const g = (n) => (/carousel|-product$/.test(n.type) && found.push(n), (n.children || []).forEach(g));
     out.source.sections.forEach(g);
-    assert.equal(car.length, 1);
-    assert.equal(car[0].children.length, 8);
-    assert.equal(car[0].runtime.config.slideItems, 8);
-    assert.equal(car[0].runtime.config.relSlideWidth, 22.73);
-    assert.ok(car[0].runtime.responsive.bp4.config.relSlideWidth > 22.73);
+    assert.deepEqual(found.map((n) => n.type), ["slider-product"]);
+    const sp = found[0];
+    finalizeForRender(out.source);
+    assert.deepEqual([sp.bp1.config.responsive, sp.bp1.config.item_show], ["fixed", 4]);
+    assert.ok(sp.bp4.config.item_show < 4, `bp4 item_show ${sp.bp4.config.item_show}`);
+    assert.ok(out.notes.some((n) => n.startsWith("product list → slider-product")));
   } finally {
     await page.close();
   }

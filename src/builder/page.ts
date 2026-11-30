@@ -11,7 +11,7 @@ import { randomString } from "./factory.js";
 import { validateEvents, normalizeEvents, type EventContext } from "./events.js";
 import { validateBindings, normalizeBindings, BINDING_DATASETS } from "./bindings.js";
 import { OBSERVED } from "./attributes.js";
-import { NODE_CODE_BUDGET } from "./native-first.js";
+import { NODE_CODE_BUDGET, PRICE } from "./native-first.js";
 import { checkShape, contentRow, editorTrackIssue, GRID_TYPES, layoutProblems, trackProblem } from "./shape.js";
 import {
   BREAKPOINTS,
@@ -691,6 +691,33 @@ export function validatePage(source: any, previous?: any, ctx: PageContext = {})
   };
   for (const s of source.sections) checkTree(s, []);
 
+  // A product list hand-built from containers (3+ cards, each a picture and a price): the store's
+  // grid-product / slider-product shows real products (cart, quick view, filters) and stays editable.
+  const LIVE = new Set(["grid-product", "slider-product", "custom-layout", "layout-dataset", "product-overlay", "cart-items", "order-items", "wishlist"]);
+  const styleText = (n: any) => JSON.stringify([n.runtime?.style, n.bp1?.style]);
+  // A card is small (≤ 15 nodes) and its price is a short text of its own, not a sentence.
+  const productLike = (n: any) => {
+    let pic = false, price = false, size = 0;
+    walk({ sections: [n] }, (k) => {
+      if (LIVE.has(k.type) || (k.bindings || []).length || ++size > 15) return (pic = price = false), false;
+      if (k.type === "image" || /url\(/.test(styleText(k))) pic = true;
+      const t = String(k.specials?.text || "").replace(/<[^>]*>/g, " ").trim();
+      if (k.type === "text" && t.length <= 40 && PRICE.test(t)) price = true;
+    });
+    return pic && price;
+  };
+  // Bottom-up, skipping live lists: only the innermost container of the cards is reported.
+  const lists = (n: any): boolean => {
+    if (!n || LIVE.has(n.type)) return false;
+    const kids = Array.isArray(n.children) ? n.children : [];
+    const inner = kids.map(lists).some(Boolean);
+    const cards = kids.filter(productLike).length;
+    if (inner || n.type === "section" || cards < 3) return inner;
+    add({ code: "PRODUCT_LIST", severity: "warning", id: n.id, type: n.type, message: `${cards} hand-built product cards (picture + price) — a copy that never shows the store's real products, prices or stock`, fix: "replace them with one grid-product (slider-product for a slider): columns, gap_column, image_ratio, productName*/productPrice* in config" });
+    return true;
+  };
+  source.sections.forEach(lists);
+
   // Crash-level shapes for the renderer and the editor (null children, non-object specials/bp,
   // bad widthUnit/constraints/grid…). See shape.ts.
   const shape = checkShape(source);
@@ -923,18 +950,29 @@ function expandNodeToBreakpoints(node: any, site: Record<string, [number, number
     // inherits downward — proper AI-reasoned responsive instead of a flat copy.
     let accStyle: any = rt.style || {};
     let accConfig: any = baseConfig;
+    const PRODUCT_LISTS = node.type === "grid-product" || node.type === "slider-product";
+    let colsSet = false;
     for (const [bp, [minW]] of Object.entries(BREAKPOINTS)) {
       const ov = (overrides as any)[bp];
       if (ov && typeof ov === "object") {
         if (ov.style) accStyle = { ...accStyle, ...ov.style };
         if (ov.config) accConfig = { ...accConfig, ...ov.config };
+        if (ov.config && ("columns" in ov.config || "item_show" in ov.config)) colsSet = true;
       }
       const style = clone(accStyle);
       const config = clone(accConfig);
       // Internal build-time markers never get persisted.
       delete config.__row;
       delete config.__cell;
-      delete config.responsive;
+      // A product list's string is its own setting: grid-product "custom" reads `columns`,
+      // slider-product "fixed" reads `item_show`; dropped, it fell back to auto-fit and ignored them.
+      if (typeof config.responsive !== "string" || !PRODUCT_LISTS) delete config.responsive;
+      // A fixed count with no per-breakpoint one would keep 4–6 cards across a phone: ≤3 on a
+      // tablet, ≤2 on a phone unless the author set them.
+      else if (config.responsive !== "autofit" && !colsSet && (bp === "bp3" || bp === "bp4")) {
+        const key = node.type === "grid-product" ? "columns" : "item_show";
+        if (Number(config[key]) > 0) config[key] = Math.min(Number(config[key]), bp === "bp3" ? 3 : 2);
+      }
       // Shrink oversized fonts / tall images on tablet & mobile by default (author diffs win).
       applyAutoResponsive(node, bp, rt.style || {}, style);
       if (isSection) {

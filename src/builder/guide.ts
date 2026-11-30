@@ -199,7 +199,9 @@ A bare stack of default elements looks unfinished. Apply real styling:
   brand via \`opts.config\`: { columns:3-6, image_ratio:"4/5"|"2/3"|"3/4"|"1/1", img_object_fit:"cover",
   gap_column:8-40, gap_row, product_info_alignment:"center"?, productNameColor, productPriceColor }
   and \`opts.specials\`: { products_per_load:8-36, on_hover:"zoom"|"swap", show_rating, show_ribbon }.
-  (There are NO cardBorderRadius/cardBoxShadow keys.) For variations use \`attr\` elements
+  Card frame: cardBackground, cardBorderRadius, cardBoxShadow, cardBorderWidth/cardBorderColor.
+  NEVER build a product list from containers of image+name+price (validate_page warns
+  PRODUCT_LIST): it is a frozen copy with no real products, prices, stock or cart. For variations use \`attr\` elements
   (attrName:"auto"); steppers are \`quantity-input\` (defaults spinner:"hide-spin").
 - BRAND COLOURS: text = var(--color_04) (black); accent = var(--color_24) (DARK brand) for button
   backgrounds, prices, highlights — consistent accent = looks intentional. (var(--color_00) is WHITE

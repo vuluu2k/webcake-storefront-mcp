@@ -291,3 +291,87 @@ test("clone mobile: ẩn/hiện theo lượt đo hẹp (isHidden, phần tử ch
   assert.equal(body.children[3].bp4.style.fontSize, "24px");
   assert.ok(validatePage(out.source).errors.every((e) => e.startsWith("[IMAGE_HOST]")));
 });
+
+test("clone: danh sách sản phẩm (thẻ có ảnh + giá) → grid-product theo số cột đo được, không phải container", async () => {
+  const card = (i, row) => ({ k: "box", x: 60 + i * 340, y: 160 + row * 460, w: 320, h: 440, style: { bg: "rgb(250, 250, 250)", radius: 12 }, pad: {},
+    content: { k: "group", dir: "col", gap: 8, x: 60 + i * 340, y: 160 + row * 460, w: 320, h: 440, kids: [
+      { k: "image", x: 60 + i * 340, y: 160 + row * 460, w: 320, h: 400, src: `https://content.pancake.vn/test/p${i}.jpg` },
+      T(60 + i * 340, 568 + row * 460, 320, 20, `Áo thun ${i}`, { style: { fontSize: 15, color: "rgb(17, 17, 17)", textAlign: "center" } }),
+      T(60 + i * 340, 592 + row * 460, 320, 20, "199.000₫", { style: { fontSize: 16, fontWeight: "700", color: "rgb(220, 38, 38)", textAlign: "center" } }),
+    ] } });
+  const row = (r) => ({ k: "group", dir: "row", key: "6/1", gap: 20, x: 60, y: 160 + r * 460, w: 1340, h: 440, kids: [0, 1, 2, 3].map((i) => card(i, r)) });
+  const snap = { ...SNAP, columns: { bp2: { "6/1": 4 }, bp3: { "6/1": 3 }, bp4: { "6/1": 2 } },
+    sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 1100, style: {}, pad: {}, content: { k: "group", dir: "col", gap: 40, x: 60, y: 80, w: 1340, h: 1000, kids: [T(60, 80, 400, 40, "Sản phẩm mới", { tag: "h2" }), row(0), row(1)] } }] };
+  const out = snapshotToSource(snap);
+  const [title, grid] = out.source.sections[0].children;
+  assert.equal(title.type, "text");
+  assert.equal(grid.type, "grid-product");
+  const cfg = grid.runtime.config;
+  assert.deepEqual([cfg.responsive, cfg.columns, cfg.gap_column, cfg.gap_row, cfg.image_ratio], ["custom", 4, 20, 20, "4/5"]);
+  assert.deepEqual([cfg.productNameColor, cfg.productPriceColor, cfg.productPriceFontWeight, cfg.product_info_alignment, cfg.cardBorderRadius], ["rgb(17, 17, 17)", "rgb(220, 38, 38)", "700", "center", 12]);
+  assert.equal(grid.specials.products_per_load, 8);
+  assert.ok(!nodes(out.source).some((n) => n.type === "container" && (n.children || []).length >= 4), "no container of copied cards");
+  assert.ok(out.notes.some((n) => n.startsWith("product list → grid-product")));
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  finalizeForRender(out.source);
+  // "custom" survives the breakpoint expansion (auto-fit would ignore the column count)
+  assert.deepEqual(["bp1", "bp2", "bp3", "bp4"].map((bp) => [grid[bp].config.responsive, grid[bp].config.columns]), [["custom", 4], ["custom", 4], ["custom", 3], ["custom", 2]]);
+  assert.equal(validatePage(out.source).valid, true);
+
+  // Two cards with a price (a comparison) are not a product list
+  const two = { ...SNAP, sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 500, style: {}, pad: {}, content: { k: "group", dir: "row", key: "7", gap: 20, x: 60, y: 0, w: 660, h: 440, kids: [card(0, 0), card(1, 0)] } }] };
+  assert.equal(snapshotToSource(two).source.sections[0].children[0].type, "container");
+});
+
+test("validate: thẻ sản phẩm dựng tay bằng container → cảnh báo PRODUCT_LIST; grid-product thì không", async () => {
+  const { buildFromSpec } = await import("../dist/builder/page.js");
+  const cardSpec = (i) => ({ type: "container", children: [{ type: "image", opts: { src: `https://content.pancake.vn/test/${i}.jpg` } }, { type: "text", opts: { text: `<p>Áo ${i}</p>` } }, { type: "text", opts: { text: "<p>199.000đ</p>" } }] });
+  const hand = { sections: [{ ...buildFromSpec({ type: "section", children: [{ type: "container", layout: "row", children: [0, 1, 2].map(cardSpec) }] }) }] };
+  assert.ok((validatePage(hand).warnings || []).some((w) => w.startsWith("[PRODUCT_LIST]")));
+  const live = { sections: [buildFromSpec({ type: "section", children: [{ type: "grid-product" }] })] };
+  assert.ok(!(validatePage(live).warnings || []).some((w) => w.startsWith("[PRODUCT_LIST]")));
+});
+
+test("slider-product giữ responsive \"fixed\" + item_show qua mọi breakpoint (factory đọc nhầm opts.responsive)", async () => {
+  const { buildFromSpec, finalizeForRender } = await import("../dist/builder/page.js");
+  const src = { sections: [buildFromSpec({ type: "section", children: [{ type: "slider-product", opts: { config: { responsive: "fixed", item_show: 4 }, responsive: { bp4: { config: { item_show: 2 } } } } }] })] };
+  finalizeForRender(src);
+  const sp = src.sections[0].children[0];
+  assert.deepEqual(["bp1", "bp4"].map((bp) => [sp[bp].config.responsive, sp[bp].config.item_show]), [["fixed", 4], ["fixed", 2]]);
+});
+
+test("clone: bảng giá / voucher (icon + câu có số tiền) không thành grid-product", () => {
+  const plan = (i) => ({ k: "box", x: 60 + i * 440, y: 0, w: 420, h: 480, style: { border: "1px solid rgb(229, 231, 235)" }, pad: {},
+    content: { k: "group", dir: "col", gap: 12, x: 60 + i * 440, y: 0, w: 420, h: 480, kids: [
+      { k: "image", x: 60 + i * 440, y: 0, w: 48, h: 48, src: `https://content.pancake.vn/test/i${i}.png` },
+      T(60 + i * 440, 60, 420, 30, `Gói ${i}`), T(60 + i * 440, 100, 420, 40, "99.000đ/tháng"),
+    ] } });
+  const voucher = (i) => ({ k: "box", x: 60 + i * 330, y: 0, w: 310, h: 90, style: { bg: "rgb(254, 242, 242)" }, pad: {},
+    content: { k: "group", dir: "row", gap: 12, x: 60 + i * 330, y: 0, w: 310, h: 90, kids: [
+      { k: "image", x: 60 + i * 330, y: 20, w: 48, h: 48, src: `https://content.pancake.vn/test/v${i}.png` },
+      T(120 + i * 330, 20, 240, 40, "Giảm 30.000đ đơn từ 199.000đ cho khách mới"),
+    ] } });
+  for (const kids of [[0, 1, 2].map(plan), [0, 1, 2, 3].map(voucher)]) {
+    const snap = { ...SNAP, sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 500, style: {}, pad: {}, content: { k: "group", dir: "row", key: "9", gap: 20, x: 60, y: 0, w: 1320, h: 480, kids } }] };
+    assert.ok(!nodes(snapshotToSource(snap).source).some((n) => /-product$/.test(n.type)));
+  }
+});
+
+test("grid-product dựng tay (không có số cột theo breakpoint) không giữ 4 cột trên phone", async () => {
+  const { buildFromSpec, finalizeForRender } = await import("../dist/builder/page.js");
+  const src = { sections: [buildFromSpec({ type: "section", children: [{ type: "grid-product", opts: { config: { columns: 5 } } }] })] };
+  finalizeForRender(src);
+  const g = src.sections[0].children[0];
+  assert.deepEqual(["bp1", "bp2", "bp3", "bp4"].map((bp) => g[bp].config.columns), [5, 5, 3, 2]);
+});
+
+test("validate PRODUCT_LIST: vẫn kiểm sau một grid-product; lưới lồng nhau chỉ báo hàng trong cùng", async () => {
+  const { buildFromSpec } = await import("../dist/builder/page.js");
+  const cardSpec = (i) => ({ type: "container", children: [{ type: "image", opts: { src: `https://content.pancake.vn/test/${i}.jpg` } }, { type: "text", opts: { text: `<p>Áo ${i}</p>` } }, { type: "text", opts: { text: "<p>199.000đ</p>" } }] });
+  const row = () => ({ type: "container", layout: "row", children: [0, 1, 2].map(cardSpec) });
+  const src = { sections: [buildFromSpec({ type: "section", children: [{ type: "grid-product" }, { type: "container", children: [row(), row(), row()] }] })] };
+  const ws = (validatePage(src).warnings || []).filter((w) => w.startsWith("[PRODUCT_LIST]"));
+  const wrapper = src.sections[0].children[1];
+  assert.equal(ws.length, 3, ws.join("\n")); // the three rows, not their wrapper
+  assert.ok(!ws.some((w) => w.includes(`#${wrapper.id} `)));
+});

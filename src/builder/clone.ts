@@ -10,6 +10,7 @@
 //    column widths from the measured boxes (collapses on tablet/mobile), a column → stack.
 //    Nothing becomes custom code; what can't be mapped is counted in `notes`.
 import { buildSection, walk } from "./page.js";
+import { PRICE } from "./native-first.js";
 
 // Browser globals for captureInPage (the project compiles without the DOM lib).
 declare const window: any, document: any, location: any, CSS: any;
@@ -866,6 +867,104 @@ function withView(sp: any, n: any, c: Ctx) {
   return sp;
 }
 
+// ── Product lists ────────────────────────────────────────────────────────────────────────
+// Repeated cards that each hold a picture and a price are the shop's products: the storefront's
+// own grid-product / slider-product (live products, cart, quick view), not a container of copies.
+const parts = (n: any): any[] => (n ? [n, ...[n.content, n.body, ...(n.kids || [])].flatMap(parts)] : []);
+const struck = (t: any) => /line-through/.test(t.style?.textDecoration || "") || /^<s>.*<\/s>$/.test(t.html || "");
+/** A captured product card: its main visual is a picture (not an icon — a pricing plan, a voucher),
+ *  one short text is a price (not a sentence holding an amount), little text overall. */
+export function productCard(n: any): boolean {
+  if (!n || n.k === "image" || !(n.w > 0 && n.h > 0)) return false;
+  const ps = parts(n);
+  const texts = ps.filter((p) => p.k === "text" || p.k === "button");
+  const pic = ps.some((p) => (p.k === "image" || p.style?.bgImage) && p.w >= n.w * 0.6 && p.w * p.h >= n.w * n.h * 0.25);
+  const price = texts.some((t) => t.k === "text" && String(t.text || "").trim().length <= 40 && PRICE.test(t.text || ""));
+  return pic && price && texts.reduce((s, t) => s + String(t.text || "").length, 0) <= 400;
+}
+/** The cards of a row of product cards of about the same width (desktop ones), else none. */
+const rowCards = (n: any): any[] => {
+  if (n?.k !== "group" || n.dir !== "row" || n.mobileOnly) return [];
+  const ks = (n.kids || []).filter((k: any) => k && !k.mobileOnly);
+  if (ks.length < 2 || !ks.every(productCard)) return [];
+  const ws = ks.map((k: any) => k.w);
+  return Math.max(...ws) <= Math.min(...ws) * 1.3 ? ks : [];
+};
+const cardRow = (n: any) => rowCards(n).length > 0;
+/** Consecutive rows of cards (a wrapped grid) → one `products` node. A lone row stays a row (the row
+ *  branch takes it when it holds 3+ cards or is a slider). */
+function withLists(kids: any[]): any[] {
+  const out: any[] = [];
+  for (const k of kids) {
+    const prev = out[out.length - 1];
+    if (cardRow(k) && (prev?.k === "products" || cardRow(prev))) {
+      const rows = prev.k === "products" ? [...prev.rows, k] : [prev, k];
+      const x = Math.min(...rows.map((r) => r.x));
+      const y = rows[0].y;
+      out[out.length - 1] = { k: "products", key: rows[0].key, gap: rows[0].gap, x, y, w: Math.max(...rows.map((r) => r.x + r.w)) - x, h: k.y + k.h - y, rows };
+    } else out.push(k);
+  }
+  return out;
+}
+const RATIOS = ["1/1", "4/5", "3/4", "2/3", "9/16", "5/4", "4/3", "3/2", "16/9"];
+const ratio = (r: string) => { const [a, b] = r.split("/").map(Number); return a / b; };
+const ratioOf = (w: number, h: number) => RATIOS.reduce((a, b) => (Math.abs(ratio(b) - w / h) < Math.abs(ratio(a) - w / h) ? b : a));
+
+function productList(n: any, c: Ctx): any {
+  const rows: any[][] = (n.rows || [n]).map((r: any) => rowCards(r).sort((a: any, b: any) => a.x - b.x));
+  const cards = rows.flat();
+  c.text += cards.reduce((s, k) => s + parts(k).reduce((t, p) => t + (p.k === "text" || p.k === "button" ? String(p.text || "").replace(/\s+/g, "").length : 0), 0), 0);
+  const per = n.slider || rows[0].length;
+  const slide = !!n.slider && n.slider < cards.length;
+  const gx = Math.max(0, Math.min(n.gap ?? n.rows?.[0]?.gap ?? 24, 80));
+  const gy = n.rows?.length > 1 ? Math.max(0, Math.min(n.rows[1].y - (n.rows[0].y + n.rows[0].h), 80)) : gx;
+  // The first card's look: its picture, its name (first plain text), its price.
+  const card = cards[0];
+  const ps = parts(card).sort((a, b) => a.y - b.y || a.x - b.x);
+  const pic = ps.filter((p) => p.k === "image" || p.style?.bgImage).sort((a, b) => b.w * b.h - a.w * a.h)[0];
+  const price = ps.find((p) => p.k === "text" && PRICE.test(p.text || "") && !struck(p));
+  const name = ps.find((p) => p.k === "text" && p !== price && !PRICE.test(p.text || "") && String(p.text || "").trim().length >= 3);
+  const font = (st: any, pre: string) => ({
+    ...(st?.color ? { [`${pre}Color`]: st.color } : {}),
+    ...(st?.fontSize ? { [`${pre}FontSize`]: st.fontSize } : {}),
+    ...(st?.fontWeight && st.fontWeight !== "400" ? { [`${pre}FontWeight`]: String(st.fontWeight) } : {}),
+  });
+  const align = name?.style?.textAlign;
+  const cs = card.k === "box" ? card.style || {} : {};
+  const bd = cs.border && /^(\d+)px \w+ (.+)$/.exec(cs.border);
+  const config: any = {
+    gap_column: gx, gap_row: gy,
+    ...(pic?.w && pic?.h ? { image_ratio: ratioOf(pic.w, pic.h) } : {}),
+    ...(pic?.fit === "contain" ? { img_object_fit: "contain" } : {}),
+    ...(pic?.radius || pic?.style?.radius ? { image_border_radius: pic.radius || pic.style.radius } : {}),
+    ...(align === "center" || align === "right" ? { product_info_alignment: align } : {}),
+    ...font(name?.style, "productName"),
+    ...font(price?.style, "productPrice"),
+    ...(cs.bg ? { cardBackground: cs.bg } : {}),
+    ...(cs.radius ? { cardBorderRadius: cs.radius } : {}),
+    ...(cs.shadow ? { cardBoxShadow: cs.shadow } : {}),
+    ...(bd ? { cardBorderWidth: +bd[1], cardBorderColor: bd[2] } : {}),
+  };
+  // Cards per row (grid) / in view (slider) at each width: measured, else ~3 on a tablet, 2 on a phone.
+  const guess: Record<string, number> = { bp2: per, bp3: Math.min(per, 3), bp4: Math.min(per, 2) };
+  const responsive: any = {};
+  for (const bp of ["bp2", "bp3", "bp4"]) {
+    const s = n.key && c.slides?.[bp]?.[n.key];
+    const m = slide ? (s && s[0] > 0 ? Math.round(100 / s[0]) : undefined) : n.key ? c.columns?.[bp]?.[n.key] : undefined;
+    responsive[bp] = { config: { [slide ? "item_show" : "columns"]: Math.max(1, Math.min(per, m || guess[bp])) } };
+  }
+  note(c, `product list → ${slide ? "slider-product" : "grid-product"}: it shows THIS store's products (add products if the store has none); the source's cards are not copied`);
+  return {
+    type: slide ? "slider-product" : "grid-product",
+    opts: {
+      width: n.w, align: "fill",
+      config: slide ? { ...config, responsive: "fixed", item_show: per } : { ...config, responsive: "custom", columns: per },
+      specials: { products_per_load: Math.max(4, Math.min(36, cards.length)) },
+      responsive,
+    },
+  };
+}
+
 function spec(n: any, c: Ctx, area?: Area): any {
   return n ? withView(specOf(n, c, area), n, c) : null;
 }
@@ -984,7 +1083,10 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       if (inside.type === "container" && !inside.opts?.style?.background) return { ...inside, opts: { ...(inside.opts || {}), ...own, style: { ...(inside.opts?.style || {}), ...style } } };
       return { type: "container", autoRows: true, opts: { style, ...own }, children: [inside] };
     }
+    case "products":
+      return productList(n, c);
     case "group": {
+      if (rowCards(n).length >= (n.slider ? 2 : 3)) return productList(n, c);
       if (n.dir === "row") {
         // Each column runs from its child's left edge to the next child's (the last one to the
         // row's right edge), so space-between / offsets survive; the child is aligned inside it.
@@ -1063,7 +1165,7 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       // Insets of the stack's content from its box: padding (and offsets such as a vertically
       // centred caption on a banner). Small side insets and any top/bottom one are kept as padding;
       // a wide side inset is a narrower column, placed by alignment instead.
-      const ks = n.kids || [];
+      const ks = withLists(n.kids || []);
       const geo = ks.some((k: any) => !k.mobileOnly) ? ks.filter((k: any) => !k.mobileOnly) : ks;
       const x0 = Math.min(...geo.map((k: any) => k.x));
       const x1 = Math.max(...geo.map((k: any) => k.x + k.w));
@@ -1207,7 +1309,7 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
     }
     const content = s.content;
     // The section's children: a column group stacks; anything else is one child.
-    const childNodes = content?.k === "group" && content.dir === "col" ? content.kids : content ? [content] : [];
+    const childNodes = content?.k === "group" && content.dir === "col" ? withLists(content.kids) : content ? [content] : [];
     const children = childNodes.map((n: any) => spec(n, c, n.mobileOnly ? undefined : inner(s))).filter(Boolean);
     inset(children, s.key, insets);
     const pad = s.pad || {};
