@@ -884,21 +884,55 @@ const struck = (t: any) => /line-through/.test(t.style?.textDecoration || "") ||
  *  source links by bare slug: no kind, the price decides. */
 const LINK_KINDS: [string, RegExp][] = [
   ["product", /\/(products?|san-pham)\/[^/]+/i],
-  ["post", /\/blogs\/[^/]+\/[^/]+|\/(blog|news|tin-tuc|posts?|bai-viet|articles?)\/[^/]+/i],
-  ["category", /\/(collections?|product-category|danh-muc)\/(?!(vendors|types)\b)[^/]+/i],
+  ["post", /\/blogs\/[^/]+\/(?!tagged\/)[^/]+|(?<!\/blogs)\/(blog|news|tin-tuc|posts?|bai-viet|articles?)\/(?!tagged\/)[^/]+/i],
+  ["category", /\/(collections?|categories|product-category|danh-muc)\/(?!(vendors|types)\b)[^/]+/i],
 ];
-/** Tags every link to the source's own site with what it opens (snapshotToSource, once). A link to
- *  another site (press, a marketplace, social posts) names nothing of this shop's. */
-function tagLinks(n: any, host: string) {
-  if (!n || typeof n !== "object") return;
+/** Where a link to the source's own site goes on the clone: the store's own routes (Webcake:
+ *  /products/<slug>, /categories/<slug>, /blog/post/<slug>, a page at /<slug>), not back to the source. */
+function localPath(u: URL, kind?: string): string {
+  const path = u.pathname;
+  // A file the source serves (a catalog PDF under /cdn/…) and Shopify's all-products page have no
+  // counterpart here: they keep opening the source.
+  if (/\.[a-z0-9]{2,5}$/i.test(path) || /^\/cdn\//.test(path) || /^\/collections\/all\/?$/.test(path)) return u.href;
+  const last = path.split("/").filter(Boolean).pop() || "";
+  if (kind === "product") return `/products/${last}`;
+  // The collection itself, not a tag filter under it (/collections/sale/red); WooCommerce nests children.
+  if (kind === "category") return `/categories/${/product-category/.test(path) ? last : /\/(?:collections?|categories|danh-muc)\/([^/]+)/i.exec(path)?.[1] || last}`;
+  // Webcake's own /blog/<category> stays a path; a post elsewhere (/blogs/news/x, /tin-tuc/x) is /blog/post/x.
+  if (kind === "post" && !/^\/blog\/[^/]+\/?$/.test(path)) return `/blog/post/${last}`;
+  return path.replace(/^\/pages\//, "/") + u.search + u.hash;
+}
+/** Tags every link to the source's own site with what it opens and points it at the clone's own route
+ *  (snapshotToSource, once). A link to another site (press, a marketplace, social posts) names nothing
+ *  of this shop's and stays as it is. Returns how many links were moved. */
+function tagLinks(n: any, host: string, page = ""): number {
+  if (!n || typeof n !== "object") return 0;
+  let moved = 0;
+  const own = (u: URL) => u.host === "x" || (!!host && u.host.replace(/^www\./, "") === host);
+  const kindOf = (u: URL) => LINK_KINDS.find(([, re]) => re.test(u.pathname))?.[0];
+  // A link to this very page is an anchor on it (#team), or nothing (a script's href="#").
+  const target = (u: URL, kind?: string) => (!kind && u.pathname === page ? u.hash || undefined : localPath(u, kind));
   if (n.href) {
     try {
       const u = new URL(n.href, "http://x");
-      const hit = (!host || u.host === "x" || u.host.replace(/^www\./, "") === host) && LINK_KINDS.find(([, re]) => re.test(u.pathname));
-      if (hit) n.hrefKind = hit[0];
+      const kind = ((!host || own(u)) && kindOf(u)) || undefined;
+      if (kind) n.hrefKind = kind;
+      const to = host && own(u) ? target(u, kind) : n.href;
+      if (to !== n.href) (n.href = to), moved++;
     } catch {}
   }
-  for (const k of [n.content, n.body, ...(n.kids || [])]) tagLinks(k, host);
+  if (host && typeof n.html === "string")
+    n.html = n.html.replace(/href="([^"]+)"/g, (m: string, h: string) => {
+      try {
+        const u = new URL(h.replace(/&quot;/g, '"').replace(/&amp;/g, "&"));
+        const to = own(u) ? target(u, kindOf(u)) || "#" : u.href;
+        return to !== u.href ? (moved++, `href="${to.replace(/&/g, "&amp;")}"`) : m;
+      } catch {
+        return m;
+      }
+    });
+  for (const k of [n.content, n.body, ...(n.kids || [])]) moved += tagLinks(k, host, page);
+  return moved;
 }
 /** A card's own link: the largest linked part (the card itself, its picture, then its title), not a
  *  small vendor/tag link or a button. */
@@ -1454,9 +1488,12 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
   const per = (f: string) => (Object.keys(pr).length ? Object.fromEntries(Object.entries(pr).map(([bp, r]) => [bp, r?.[f] || {}])) : undefined);
   const insets = snap?.insets || per("insets");
   const c: Ctx = { pageBg: snap?.pageBg, columns: snap?.columns || per("columns"), slides: snap?.slides || per("slides"), view: per("view"), notes: {}, text: 0, fonts: {}, images: [], W: snap?.viewport?.w || 1440 };
-  let host = "";
-  try { host = snap?.url ? new URL(snap.url).host.replace(/^www\./, "") : ""; } catch {}
-  for (const n of [...(snap?.sections || []), ...Object.values(pr).flatMap((r: any) => Object.values(r?.nodes || {}))]) tagLinks(n, host);
+  let host = "", page = "";
+  try { ({ host, pathname: page } = snap?.url ? new URL(snap.url) : { host: "", pathname: "" }); host = host.replace(/^www\./, ""); } catch {}
+  let moved = 0;
+  // The page and what only a narrower width shows (probes[bp].extra, merged in by mobileOnly below).
+  for (const n of [...(snap?.sections || []), ...Object.values(pr).flatMap((r: any) => Object.values(r?.extra || {}))]) moved += tagLinks(n, host, page);
+  if (moved) note(c, `${moved} link(s) to the source site now open this store's own routes (/products/<slug>, /categories/<slug>, /blog/post/<slug>, /<page-slug>): they work once those products, categories, posts and pages exist here — give cloned pages the same slugs`);
   const extras = mobileOnly(snap?.sections || [], pr, c);
   if (extras) note(c, `${extras} element(s) shown only on tablet/phone (hidden on desktop) kept, hidden on desktop`);
   const white = (col?: string) => !col || /^rgba?\(255, 255, 255(, 1)?\)$/.test(col);
