@@ -892,12 +892,16 @@ const rowCards = (n: any): any[] => {
 };
 const cardRow = (n: any) => rowCards(n).length > 0;
 /** Consecutive rows of cards (a wrapped grid) → one `products` node. A lone row stays a row (the row
- *  branch takes it when it holds 3+ cards or is a slider). */
+ *  branch takes it when it holds 3+ cards or is a slider). The last row's one leftover card (9 products
+ *  in rows of 4) is a band of its own, not a row: it joins the list instead of staying a copied card. */
 function withLists(kids: any[]): any[] {
   const out: any[] = [];
-  for (const k of kids) {
+  for (let k of kids) {
     const prev = out[out.length - 1];
-    if (cardRow(k) && (prev?.k === "products" || cardRow(prev))) {
+    const w = prev && rowCards(prev.k === "products" ? prev.rows[0] : prev)[0]?.w;
+    if (k && !(k.k === "group" && k.dir === "row") && !k.mobileOnly && w && Math.max(k.w, w) <= Math.min(k.w, w) * 1.3 && productCard(k))
+      k = { k: "group", dir: "row", lone: true, gap: prev.gap, x: k.x, y: k.y, w: k.w, h: k.h, kids: [k] };
+    if ((k?.lone || cardRow(k)) && (prev?.k === "products" || cardRow(prev))) {
       const rows = prev.k === "products" ? [...prev.rows, k] : [prev, k];
       const x = Math.min(...rows.map((r) => r.x));
       const y = rows[0].y;
@@ -906,12 +910,14 @@ function withLists(kids: any[]): any[] {
   }
   return out;
 }
+/** A buy label: the renderer's button then adds to the cart (action_add_to_cart 2) instead of opening the product. */
+const CART = /giỏ|cart|\bmua\b|\bbuy\b|đặt hàng|order/i;
 const RATIOS = ["1/1", "4/5", "3/4", "2/3", "9/16", "5/4", "4/3", "3/2", "16/9"];
 const ratio = (r: string) => { const [a, b] = r.split("/").map(Number); return a / b; };
 const ratioOf = (w: number, h: number) => RATIOS.reduce((a, b) => (Math.abs(ratio(b) - w / h) < Math.abs(ratio(a) - w / h) ? b : a));
 
 function productList(n: any, c: Ctx): any {
-  const rows: any[][] = (n.rows || [n]).map((r: any) => rowCards(r).sort((a: any, b: any) => a.x - b.x));
+  const rows: any[][] = (n.rows || [n]).map((r: any) => (r.lone ? r.kids : rowCards(r)).sort((a: any, b: any) => a.x - b.x));
   const cards = rows.flat();
   c.text += cards.reduce((s, k) => s + parts(k).reduce((t, p) => t + (p.k === "text" || p.k === "button" ? String(p.text || "").replace(/\s+/g, "").length : 0), 0), 0);
   const per = n.slider || rows[0].length;
@@ -929,6 +935,12 @@ function productList(n: any, c: Ctx): any {
     ...(st?.fontSize ? { [`${pre}FontSize`]: st.fontSize } : {}),
     ...(st?.fontWeight && st.fontWeight !== "400" ? { [`${pre}FontWeight`]: String(st.fontWeight) } : {}),
   });
+  // A buy button on the card → the list's own add-to-cart button, with its label and look.
+  // Size chips / a wishlist heart are small buttons: the buy button is a wide one, the lowest of them.
+  const btns = ps.filter((p) => p.k === "button" && p.w >= card.w * 0.3 && String(p.text || "").trim().length <= 30);
+  const btn = btns.find((p) => CART.test(p.text)) || btns[btns.length - 1];
+  const bs = btn?.style || {};
+  const bb = bs.border && /^(\d+)px \w+ (.+)$/.exec(bs.border);
   const align = name?.style?.textAlign;
   const cs = card.k === "box" ? card.style || {} : {};
   const bd = cs.border && /^(\d+)px \w+ (.+)$/.exec(cs.border);
@@ -944,6 +956,13 @@ function productList(n: any, c: Ctx): any {
     ...(cs.radius ? { cardBorderRadius: cs.radius } : {}),
     ...(cs.shadow ? { cardBoxShadow: cs.shadow } : {}),
     ...(bd ? { cardBorderWidth: +bd[1], cardBorderColor: bd[2] } : {}),
+    ...(btn ? {
+      ...(bs.bg ? { addToCartBackground: bs.bg } : {}),
+      ...font(bs, "addToCart"),
+      ...(bs.radius ? { addToCartBorderRadius: bs.radius } : {}),
+      ...(bs.padX ? { addToCartPaddingX: bs.padX } : {}),
+      ...(bb ? { addToCartBorderWidth: +bb[1], addToCartBorderColor: bb[2] } : {}),
+    } : {}),
   };
   // Cards per row (grid) / in view (slider) at each width: measured, else ~3 on a tablet, 2 on a phone.
   const guess: Record<string, number> = { bp2: per, bp3: Math.min(per, 3), bp4: Math.min(per, 2) };
@@ -959,7 +978,7 @@ function productList(n: any, c: Ctx): any {
     opts: {
       width: n.w, align: "fill",
       config: slide ? { ...config, responsive: "fixed", item_show: per } : { ...config, responsive: "custom", columns: per },
-      specials: { products_per_load: Math.max(4, Math.min(36, cards.length)) },
+      specials: { products_per_load: Math.max(4, Math.min(36, cards.length)), ...(btn ? { show_button: true, textQuickBtn: String(btn.text).trim(), ...(CART.test(btn.text) ? { action_add_to_cart: 2 } : {}) } : {}) },
       responsive,
     },
   };
