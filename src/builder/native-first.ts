@@ -24,7 +24,9 @@ export const NATIVE_ALTERNATIVES: { need: string; elements: string[]; note?: str
 ];
 
 /** A price in a card's text: 199.000đ, 1,299,000 VND, ₫199, $19.99, 19 €. */
-export const PRICE = /\d[\d.,\s]*\s?(?:₫|đ|vnđ|vnd)(?!\p{L})|(?:₫|\$|€|£|¥)\s?\d|\d\s?(?:\$|€|£|¥)/iu;
+// "199.000đ", "₫199,000", "$12", "12 USD", "Rp 50.000", and a bare "199K" (a whole label of 3 digits:
+// "5K"/"21K" races, "18K" gold, "1.2K" views are not prices).
+export const PRICE = /\d[\d.,\s]*\s?(?:₫|đ|vnđ|vnd|usd|eur)(?!\p{L})|(?:₫|\$|€|£|¥|₹|₩|฿|₱|(?<!\p{L})rp\.?)\s?\d|\d\s?(?:\$|€|£|¥|₹|₩|฿)|^\s*[1-9]\d{2}\s?k\s*$/iu;
 
 export const SITE_CODE_FIELDS = ["code_before_head", "code_before_body", "code_custom_javascript", "code_custom_css"] as const;
 const SCRIPT_FIELDS = ["code_before_head", "code_before_body", "code_custom_javascript"];

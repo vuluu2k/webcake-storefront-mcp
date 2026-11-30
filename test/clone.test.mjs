@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { snapshotToSource, CLONE_SCRIPT } from "../dist/builder/clone.js";
 import { validatePage, walk } from "../dist/builder/page.js";
+import { PRICE } from "../dist/builder/native-first.js";
 import { createServer } from "../dist/server.js";
 import { toolsOf } from "./tools-of.mjs";
 
@@ -374,4 +375,39 @@ test("validate PRODUCT_LIST: vẫn kiểm sau một grid-product; lưới lồng
   const wrapper = src.sections[0].children[1];
   assert.equal(ws.length, 3, ws.join("\n")); // the three rows, not their wrapper
   assert.ok(!ws.some((w) => w.includes(`#${wrapper.id} `)));
+});
+
+test("clone: thẻ lẻ ở hàng cuối vào cùng grid-product; nút mua → show_button; giá '199K' vẫn là giá", () => {
+  const card = (i, row) => ({ k: "box", x: 60 + i * 340, y: 160 + row * 520, w: 320, h: 500, style: {}, pad: {},
+    content: { k: "group", dir: "col", gap: 8, x: 60 + i * 340, y: 160 + row * 520, w: 320, h: 500, kids: [
+      { k: "image", x: 60 + i * 340, y: 160 + row * 520, w: 320, h: 400, src: `https://content.pancake.vn/test/p${row}${i}.jpg` },
+      T(60 + i * 340, 568 + row * 520, 320, 20, `Áo ${row}${i}`),
+      T(60 + i * 340, 592 + row * 520, 320, 20, "199K"),
+      { k: "button", x: 60 + i * 340, y: 664 + row * 520, w: 36, h: 24, text: "S", style: { bg: "rgb(238, 238, 238)" } },
+      { k: "button", x: 60 + i * 340, y: 620 + row * 520, w: 320, h: 40, text: "Thêm vào giỏ", style: { bg: "rgb(0, 0, 0)", color: "rgb(255, 255, 255)", radius: 6, fontSize: 14 } },
+    ] } });
+  const row = (r, n = 4) => ({ k: "group", dir: "row", key: "8/1", gap: 20, x: 60, y: 160 + r * 520, w: n * 340 - 20, h: 500, kids: Array.from({ length: n }, (_, i) => card(i, r)) });
+  const snap = { ...SNAP, sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 1800, style: {}, pad: {}, content: { k: "group", dir: "col", gap: 20, x: 60, y: 160, w: 1340, h: 1540, kids: [row(0), row(1), card(0, 2)] } }] };
+  const out = snapshotToSource(snap);
+  const kids = out.source.sections[0].children;
+  assert.deepEqual(kids.map((k) => k.type), ["grid-product"]);
+  const [g] = kids;
+  assert.equal(g.specials.products_per_load, 9);
+  assert.deepEqual([g.specials.show_button, g.specials.textQuickBtn, g.specials.action_add_to_cart], [true, "Thêm vào giỏ", 2]);
+  assert.deepEqual([g.runtime.config.addToCartBackground, g.runtime.config.addToCartColor, g.runtime.config.addToCartBorderRadius], ["rgb(0, 0, 0)", "rgb(255, 255, 255)", 6]);
+  // A non-buy wide button still beats the size chip above it, and keeps "open product".
+  const view = snapshotToSource(JSON.parse(JSON.stringify(snap).replaceAll("Thêm vào giỏ", "Xem chi tiết"))).source.sections[0].children[0];
+  assert.deepEqual([view.specials.textQuickBtn, view.specials.action_add_to_cart], ["Xem chi tiết", undefined]);
+  // An unpainted card is captured as its bare column group: the leftover one joins too.
+  const bare = (c) => c.content;
+  const snap3 = { ...snap, sections: [{ ...snap.sections[0], content: { ...snap.sections[0].content, kids: [
+    { ...row(0), kids: row(0).kids.map(bare) }, { ...row(1), kids: row(1).kids.map(bare) }, bare(card(0, 2))] } }] };
+  const k3 = snapshotToSource(snap3).source.sections[0].children;
+  assert.deepEqual([k3.map((k) => k.type), k3[0].specials.products_per_load], [["grid-product"], 9]);
+  // Race distances, gold karat, view counts are not prices.
+  for (const t of ["10K", "21K", "18K", "1.2K"]) assert.ok(!PRICE.test(t), t);
+  // A wider lone block after the grid (a banner) is not swallowed.
+  const banner = { ...card(0, 2), w: 1340, content: { ...card(0, 2).content, w: 1340, kids: [{ ...card(0, 2).content.kids[0], w: 1340 }, ...card(0, 2).content.kids.slice(1)] } };
+  const snap2 = { ...snap, sections: [{ ...snap.sections[0], content: { ...snap.sections[0].content, kids: [row(0), row(1), banner] } }] };
+  assert.deepEqual(snapshotToSource(snap2).source.sections[0].children.map((k) => k.type), ["grid-product", "container"]);
 });
