@@ -1,6 +1,6 @@
 // clone_page / get_clone_script: a rendered web page → native BuilderX sections (builder/clone.ts).
 // The converted source is parked in the result cache and handed to build_page by reference
-// (`source: "cache:clone-N"`), so every build_page guard (validation, slug, breakpoints) applies
+// (`source: "cache:clone-<id>"`), so every build_page guard (validation, slug, breakpoints) applies
 // and a 300 KB source never has to travel through the agent's context.
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -166,7 +166,7 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
         const v: any = validatePage(out.source);
         const byCode: Record<string, number> = {};
         for (const w of v.warnings || []) byCode[codeOf(w)] = (byCode[codeOf(w)] || 0) + 1;
-        const ref = cachePut(`clone ${snap.url || url || ""}`, JSON.stringify(out.source));
+        const ref = cachePut(api, `clone ${snap.url || url || ""}`, JSON.stringify(out.source));
         return {
           url: snap.url || url,
           title: snap.title,

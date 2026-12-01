@@ -95,7 +95,7 @@ test("clone_page tool: snapshot → source_ref; build_page đọc được cache
   const api = new Proxy({}, { get: (_, k) => (k === "siteId" ? "S1" : k === "listPages" ? async () => ({ data: [] }) : async () => null) });
   const t = toolsOf(createServer(api, { tools: "all" }));
   const r = JSON.parse((await t.clone_page.handler({ snapshot: SNAP }, {})).content[0].text);
-  assert.match(r.source_ref, /^cache:clone-\d+$/);
+  assert.match(r.source_ref, /^cache:clone-[0-9a-f-]{36}$/); // random: another session can't guess it
   assert.equal(r.validation.valid, true);
   assert.equal(r.outline.length, 4);
   const dry = JSON.parse((await t.build_page.handler({ name: "Clone", slug: "clone", source: r.source_ref, dry_run: true }, {})).content[0].text);
