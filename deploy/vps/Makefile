@@ -41,5 +41,6 @@ check:
 # First run: create .env with a random Postgres password, then edit BIND_IP.
 env:
 	@test ! -f .env || { echo ".env already exists."; exit 1; }
-	@sed "s/^PG_PASSWORD=.*/PG_PASSWORD=$$(openssl rand -hex 16)/" .env.example > .env
+	@sed -e "s/^PG_PASSWORD=.*/PG_PASSWORD=$$(openssl rand -hex 16)/" \
+	  -e "s|^WEBCAKE_TOKEN_KEY=.*|WEBCAKE_TOKEN_KEY=$$(openssl rand -base64 32)|" .env.example > .env
 	@echo "Created .env — set BIND_IP, then run 'make deploy'."

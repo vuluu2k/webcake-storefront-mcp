@@ -167,6 +167,15 @@ Override bằng `WEBCAKE_API_URL` / `WEBCAKE_APP_URL`. Tuỳ chọn, đặt phí
 `PEXELS_API_KEY` (search_images). Token / session / site cũng có thể đặt
 trong chat bằng `update_auth` và `switch_site` — lưu vào file cấu hình tại `~/.webcake-storefront-mcp/`.
 
+`clone_page` mở trang nguồn bằng Chrome trên máy (`CHROME_PATH` để chọn file chạy) **có bật sandbox của
+Chrome**. Nơi sandbox không khởi động được (vài container, chạy root không có user namespace) thì đặt
+`CHROMIUM_NO_SANDBOX=1` để tắt — mỗi lần mở Chrome đều log cảnh báo, vì khi đó trang độc hại có thể với
+tới process trên host. Nên sửa host (user không phải root, seccomp profile của Chrome) thay vì tắt.
+
+`serve` dùng Postgres/Redis: đặt `WEBCAKE_TOKEN_KEY` (`openssl rand -base64 32`) để mã hoá jwt/wsid WebCake
+được lưu (AES-256-GCM); OAuth token chỉ lưu dạng hash SHA-256. Không đặt thì vẫn lưu plaintext và server log
+cảnh báo lúc khởi động.
+
 <details>
 <summary><b>Cách lấy token + session</b></summary>
 

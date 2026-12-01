@@ -30,9 +30,11 @@ import {
   pendingCookieName,
   authServerMetadata,
   protectedResourceMetadata,
+  getStore,
   type TokenParams,
   type RegisterRequest,
 } from "./auth/oauth-server.js";
+import { tokenKey } from "./auth/token-crypto.js";
 
 const MCP_PATH = "/mcp";
 
@@ -387,6 +389,11 @@ export async function startHttpServer(port: number): Promise<void> {
   // Hosted: caller-supplied URLs may only reach public addresses — except a dev server run with
   // WEBCAKE_ENV=local, whose backend and previews live on localhost (demo.localhost).
   if (!/^local$/i.test(process.env.WEBCAKE_ENV ?? "")) enableSsrfGuard();
+  // A malformed WEBCAKE_TOKEN_KEY throws here, before listening; a missing one warns once.
+  tokenKey();
+  // Start the OAuth store's at-rest migration now (requests await the same promise), without
+  // holding up listen() if Postgres is slow.
+  void getStore();
   // account = the one /@me confirmed at initialize (undefined when it could not be confirmed);
   // cred = sha256 of the session's JWT; inflight = open requests (an SSE stream counts until it closes).
   type Session = {

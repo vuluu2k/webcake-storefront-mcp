@@ -53,6 +53,7 @@ The runner only makes **outbound** connections to GitHub, so the VPS needs no pu
 | Variable | `HOST_PORT` | (optional) defaults to `8788` (landing uses 8787) |
 | Variable | `WEBCAKE_ENV` | (optional) `prod` / `staging` |
 | Secret | `PG_PASSWORD` | `openssl rand -hex 16`. **Set it once and never change it**: Postgres only applies the password when the volume is first initialized. |
+| Secret | `WEBCAKE_TOKEN_KEY` | `openssl rand -base64 32`. Encrypts the WebCake jwt/wsid stored in Postgres/Redis (AES-256-GCM). **Set it once and keep it**: a new key makes stored logins unreadable and users must Connect again. Unset = stored in plaintext, with a warning in the logs. |
 | Secret | `PEXELS_API_KEY` | (optional) |
 
 The workflow uses the `production` environment. GitHub creates it on the first run; you can enable *Required reviewers* to approve each deploy by hand.
@@ -67,7 +68,7 @@ The workflow uses the `production` environment. GitHub creates it on the first r
 ```bash
 git clone https://github.com/vuluu2k/webcake-storefront-mcp.git /opt/webcake-storefront-mcp
 cd /opt/webcake-storefront-mcp/deploy/vps
-make env && nano .env                  # creates .env with a random PG_PASSWORD; set BIND_IP
+make env && nano .env                  # creates .env with a random PG_PASSWORD + WEBCAKE_TOKEN_KEY; set BIND_IP
 make deploy                            # build + start + health check
 ```
 
