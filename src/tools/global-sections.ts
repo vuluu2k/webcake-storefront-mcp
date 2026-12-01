@@ -31,7 +31,8 @@ import { cacheLarge } from "./result-cache.js";
 const TYPE_LABEL: Record<number, string> = { 1: "header", 2: "block", 3: "footer" };
 const CACHE_TTL = 30000;
 
-let _cache: { items: any[]; time: number } | null = null;
+// Module-level on a shared server: tagged with the session + site so one never sees another's.
+let _cache: { items: any[]; time: number; api: WebcakeCmsApi; site: string } | null = null;
 
 /** Pull the array of global sections out of the various response envelopes. */
 function extractList(res: any): any[] {
@@ -46,10 +47,11 @@ function extractList(res: any): any[] {
 }
 
 async function fetchSections(api: WebcakeCmsApi, force = false): Promise<any[]> {
-  if (!force && _cache && Date.now() - _cache.time < CACHE_TTL) return _cache.items;
+  if (!force && _cache && _cache.api === api && _cache.site === api.siteId && Date.now() - _cache.time < CACHE_TTL) return _cache.items;
+  const site = api.siteId; // before the await: a switch_site meanwhile must not relabel the result
   const res = await api.listGlobalSections();
   const items = extractList(res);
-  _cache = { items, time: Date.now() };
+  _cache = { items, time: Date.now(), api, site };
   return items;
 }
 
@@ -119,7 +121,7 @@ Use this to learn how a real Header/Footer/block is composed before building you
         const root = rootOf(gs);
         if (raw) {
           // Full fidelity — cache-then-split-read so even a >1MB tree is reachable.
-          return cacheLarge(`global_section:${gs.name || gs.id}`, root || {});
+          return cacheLarge(api, `global_section:${gs.name || gs.id}`, root || {});
         }
         return {
           id: gs.id,

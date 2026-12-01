@@ -180,7 +180,8 @@ export async function runLogin(argv: string[]): Promise<void> {
         res.writeHead(400, { "content-type": "text/html" }).end("<p>Missing token — re-run the command.</p>");
         return; // keep listening — the user can retry until the timeout
       }
-      if (returnedState && returnedState !== state) {
+      // A missing state is a mismatch too: any local page could hit this port and plant its token.
+      if (returnedState !== state) {
         res.writeHead(400, { "content-type": "text/html" }).end("<p>State mismatch (login link truncated or expired) — re-run the command.</p>");
         return;
       }

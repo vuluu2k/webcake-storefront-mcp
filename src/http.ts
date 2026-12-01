@@ -7,7 +7,7 @@
 // /favicon.svg, /health, and a full OAuth 2.1 flow so the claude.ai connector can
 // authenticate. See src/auth/oauth-server.ts for the OAuth AS implementation.
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { createServer } from "./server.js";
@@ -17,6 +17,7 @@ import { accountOf, loadPrefs, savePref } from "./persistence/prefs.js";
 import { makeApi, resolveEnv, ENVIRONMENTS, DEFAULT_ENV } from "./config.js";
 import { landingHtml, faviconSvg, ogImageSvg, normalizeLang, ICON_PNG } from "./web-guide.js";
 import { privacyHtml, termsHtml } from "./legal.js";
+import { enableSsrfGuard } from "./ssrf.js";
 import {
   registerClient,
   startAuthorize,
@@ -43,6 +44,15 @@ const OAUTH_AUTHORIZE = "/authorize";
 const OAUTH_CALLBACK = "/oauth/callback";
 const OAUTH_TOKEN = "/token";
 const OAUTH_REVOKE = "/revoke";
+
+// Body caps: a page source fits in 20 MB (nginx client_max_body_size matches); OAuth forms are tiny.
+const MCP_BODY_MAX = 20 * 1024 * 1024;
+const OAUTH_BODY_MAX = 64 * 1024;
+
+// Hosted sessions: an idle one is closed after 30 min, and at most 1000 live at once.
+const SESSION_IDLE_MS = 30 * 60 * 1000;
+const MAX_SESSIONS = 1000;
+const MAX_SESSIONS_PER_CRED = 20; // one credential can't crowd everyone else out
 
 // OAuth enforcement is ON by default: a request with NO credential gets a
 // 401 + WWW-Authenticate so Claude/ChatGPT kick off the OAuth flow.
@@ -106,23 +116,30 @@ function apiFromRequest(req: IncomingMessage) {
   });
 }
 
-function readBody(req: IncomingMessage): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (c: Buffer) => chunks.push(c));
-    req.on("end", () => {
-      const raw = Buffer.concat(chunks).toString("utf-8");
-      if (!raw) return resolve(undefined);
-      try { resolve(JSON.parse(raw)); } catch (e) { reject(e); }
-    });
-    req.on("error", reject);
-  });
+async function readBody(req: IncomingMessage): Promise<unknown> {
+  const raw = await readRawBody(req, MCP_BODY_MAX);
+  return raw ? JSON.parse(raw) : undefined;
 }
 
-async function readRawBody(req: IncomingMessage): Promise<string> {
+const tooLarge = () => Object.assign(new Error("Request body too large."), { status: 413 });
+
+async function readRawBody(req: IncomingMessage, max = OAUTH_BODY_MAX): Promise<string> {
+  if (Number(req.headers["content-length"]) > max) throw tooLarge();
   const chunks: Buffer[] = [];
-  for await (const c of req) chunks.push(c as Buffer);
+  let size = 0;
+  // destroyOnReturn:false keeps the socket open so the 413 still reaches the client.
+  for await (const c of req.iterator({ destroyOnReturn: false })) {
+    size += (c as Buffer).length;
+    if (size > max) throw tooLarge();
+    chunks.push(c as Buffer);
+  }
   return Buffer.concat(chunks).toString("utf8").trim();
+}
+
+/** 413 for an over-cap body; the rest of it is never read, so the connection is closed. */
+function sendTooLarge(res: ServerResponse): void {
+  res.writeHead(413, { "content-type": "application/json", connection: "close" });
+  res.end(JSON.stringify({ error: "payload_too_large", error_description: "Request body too large." }));
 }
 
 function parseBodyParams(raw: string, contentType: string): Record<string, string> {
@@ -157,6 +174,14 @@ function htmlError(res: ServerResponse, status: number, message: string): void {
   res.end(`<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;padding:40px;max-width:520px;margin:auto"><h2>WebCake Storefront MCP</h2><p>${message}</p></body>`);
 }
 
+// Fragment callback: the consent page may return token/wsid/state in the URL #fragment, which
+// never reaches a server, proxy log or Referer. This static page (nothing in it comes from the
+// request) lifts them into a same-origin POST, so the SameSite=Lax pending cookie rides along.
+// No form-action in the CSP: it would also block the POST's 302 back to the AI client.
+const FRAGMENT_SCRIPT = `var h=new URLSearchParams(location.hash.slice(1)),q=new URLSearchParams(location.search),f=document.forms[0];["token","wsid","state"].forEach(function(k){f.elements[k].value=h.get(k)||q.get(k)||""});history.replaceState(null,"",location.pathname);f.submit();`;
+const FRAGMENT_CSP = `default-src 'none'; script-src 'sha256-${createHash("sha256").update(FRAGMENT_SCRIPT).digest("base64")}'; base-uri 'none'; frame-ancestors 'none'`;
+const FRAGMENT_HTML = `<!doctype html><meta charset="utf-8"><title>Connecting…</title><p>Connecting to WebCake…</p><form method="post" action="${OAUTH_CALLBACK}"><input type="hidden" name="token"><input type="hidden" name="wsid"><input type="hidden" name="state"></form><script>${FRAGMENT_SCRIPT}</script><noscript>Enable JavaScript to finish connecting.</noscript>`;
+
 /** The public origin of this server, honouring reverse-proxy headers. */
 function publicBase(req: IncomingMessage): string {
   const fwdHost = req.headers["x-forwarded-host"];
@@ -180,6 +205,26 @@ function bearerFrom(req: IncomingMessage): string | undefined {
   const v = Array.isArray(auth) ? auth[0] : auth;
   if (!v || !/^Bearer\s+/i.test(v)) return undefined;
   return v.replace(/^Bearer\s+/i, "").trim() || undefined;
+}
+
+/** 401 + WWW-Authenticate: the client (re)opens the Connect page by itself. */
+function sendUnauthorized(req: IncomingMessage, res: ServerResponse, why: string): void {
+  res.writeHead(401, {
+    "www-authenticate": `Bearer error="invalid_token", resource_metadata="${publicBase(req)}${WELL_KNOWN_PR}"`,
+    "content-type": "application/json",
+  });
+  res.end(JSON.stringify({ error: "invalid_token", error_description: why }));
+}
+
+/** /@me for the request's credential: ok, rejected (the backend says the token is invalid) or
+ *  unknown (timeout, 5xx, network). The probe has no onAuthExpired, so it never opens a login. */
+async function checkToken(req: IncomingMessage): Promise<"ok" | "rejected" | "unknown"> {
+  try {
+    await apiFromRequest(req).getMe();
+    return "ok";
+  } catch (e: any) {
+    return e?.status === 401 || /^API 401\b/.test(String(e?.message)) ? "rejected" : "unknown";
+  }
 }
 
 /**
@@ -256,19 +301,35 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
       return true;
     }
     // Build the consent URL: /mcp-storefront?redirect_uri=<callback>&state=<internalState>
-    // The SPA will redirect back to callback with ?token=<jwt>&wsid=<wsid>&state=<internalState>
-    const callback = `${issuer}${OAUTH_CALLBACK}`;
-    const consentBase = storefrontConsentUrl();
-    const loginUrl = `${consentBase}?redirect_uri=${encodeURIComponent(callback)}&state=${encodeURIComponent(result.internalState)}`;
+    // The SPA will redirect back to callback with the token, wsid and state (#fragment or ?query).
+    // client_host / client_name let the consent page show which app is being connected.
+    const consent = new URL(storefrontConsentUrl());
+    consent.searchParams.set("redirect_uri", `${issuer}${OAUTH_CALLBACK}`);
+    consent.searchParams.set("state", result.internalState);
+    consent.searchParams.set("client_host", new URL(sp.get("redirect_uri")!).hostname);
+    const name = result.client.client_name;
+    if (name) consent.searchParams.set("client_name", [...name].slice(0, 60).join(""));
     const c = pendingCookie(issuer, result.internalState);
-    res.writeHead(302, { location: loginUrl, "set-cookie": `${c.name}=1; Max-Age=600${c.attrs}` });
+    res.writeHead(302, { location: consent.toString(), "set-cookie": `${c.name}=1; Max-Age=600${c.attrs}` });
     res.end();
     return true;
   }
 
   // ---- Callback: SPA sent back token (jwt) + wsid + state ----
-  if (req.method === "GET" && path === OAUTH_CALLBACK) {
-    const sp = new URL(req.url ?? "/", "http://x").searchParams;
+  // GET ?token=&wsid=&state= (kept for old consent pages), or POST of the same fields from
+  // FRAGMENT_HTML, served for a GET that carries no token.
+  if (path === OAUTH_CALLBACK && (req.method === "GET" || req.method === "POST")) {
+    const sp = req.method === "POST" ? new URLSearchParams(await readRawBody(req)) : new URL(req.url ?? "/", "http://x").searchParams;
+    if (req.method === "GET" && !sp.get("token") && !sp.get("jwt")) {
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+        "content-security-policy": FRAGMENT_CSP,
+      });
+      res.end(FRAGMENT_HTML);
+      return true;
+    }
     // Accept both 'token' and 'jwt' from the SPA (login.ts uses both aliases).
     const jwt = sp.get("token") || sp.get("jwt");
     const wsid = sp.get("wsid") || sp.get("session_id") || "";
@@ -323,8 +384,49 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
 }
 
 export async function startHttpServer(port: number): Promise<void> {
-  type Session = { transport: StreamableHTTPServerTransport; api: WebcakeCmsApi; scope: ConfigScope };
+  // Hosted: caller-supplied URLs may only reach public addresses — except a dev server run with
+  // WEBCAKE_ENV=local, whose backend and previews live on localhost (demo.localhost).
+  if (!/^local$/i.test(process.env.WEBCAKE_ENV ?? "")) enableSsrfGuard();
+  // account = the one /@me confirmed at initialize (undefined when it could not be confirmed);
+  // cred = sha256 of the session's JWT; inflight = open requests (an SSE stream counts until it closes).
+  type Session = {
+    transport: StreamableHTTPServerTransport; api: WebcakeCmsApi; scope: ConfigScope; seen: number;
+    account?: string; cred: string; inflight: number;
+  };
+  const credOf = (jwt: string | undefined) => createHash("sha256").update(jwt ?? "").digest("hex");
+  const track = (s: Session, res: ServerResponse) => {
+    s.inflight++;
+    res.once("close", () => s.inflight--);
+  };
+  // Kept in least-recently-used order (a touch re-inserts), so the oldest idle one is first.
   const sessions = new Map<string, Session>();
+  const evict = (id: string, s: Session) => {
+    sessions.delete(id);
+    void s.transport.close().catch(() => undefined);
+  };
+  /** Room for one more session of `cred`: evict its own oldest idle one at its cap, then the
+   *  oldest idle one overall at the global cap. A session with a request in flight is never
+   *  evicted; false = no room. */
+  const makeRoom = (cred: string): boolean => {
+    const oldestIdle = (pred: (s: Session) => boolean) => [...sessions].find(([, s]) => s.inflight === 0 && pred(s));
+    if ([...sessions.values()].filter((s) => s.cred === cred).length >= MAX_SESSIONS_PER_CRED) {
+      const v = oldestIdle((s) => s.cred === cred);
+      if (!v) return false;
+      evict(...v);
+    }
+    if (sessions.size >= MAX_SESSIONS) {
+      const v = oldestIdle(() => true);
+      if (!v) return false;
+      evict(...v);
+    }
+    return true;
+  };
+  setInterval(() => {
+    for (const [id, s] of sessions) {
+      if (Date.now() - s.seen < SESSION_IDLE_MS) break;
+      if (s.inflight === 0) evict(id, s);
+    }
+  }, 60_000).unref();
 
   const httpServer = createHttpServer(async (req, res) => {
     const path = (req.url ?? "").split("?")[0];
@@ -379,7 +481,12 @@ export async function startHttpServer(port: number): Promise<void> {
     }
 
     // ---- OAuth 2.1 endpoints (always served) ----
-    if (await handleOAuth(req, res, path)) return;
+    try {
+      if (await handleOAuth(req, res, path)) return;
+    } catch (e) {
+      if (!res.headersSent) (e as any)?.status === 413 ? sendTooLarge(res) : oauthError(res, 500, "server_error", "Internal error.");
+      return;
+    }
 
     // ---- 404 for anything other than /mcp ----
     if (path !== MCP_PATH) {
@@ -412,10 +519,28 @@ export async function startHttpServer(port: number): Promise<void> {
       rpcError(res, 404, "Session not found (expired or server restarted) — send a new initialize request.");
       return;
     }
+    if (session) {
+      session.seen = Date.now();
+      sessions.delete(sidHeader!);
+      sessions.set(sidHeader!, session);
+    }
 
-    // An open session picks up a renewed credential in place (no re-initialize needed).
+    // An open session picks up a renewed credential in place (no re-initialize needed) — only a
+    // token /@me accepts for the account verified at init. Another account's token would drive
+    // this session (its saved site, open drafts) as someone else: it is left untouched and the
+    // caller gets 404, so its client re-initializes a session of its own.
     if (session && jwt && jwt !== session.api.token && !(await isDeadJwt(jwt))) {
+      const check = session.account && accountOf(jwt) === session.account ? await checkToken(req) : "rejected";
+      if (check === "unknown") {
+        rpcError(res, 503, "Could not verify the renewed WebCake credential (backend unavailable) — retry shortly.");
+        return;
+      }
+      if (check === "rejected") {
+        rpcError(res, 404, "Session not found for this credential — send a new initialize request.");
+        return;
+      }
       session.api.switchToken(jwt);
+      session.cred = credOf(jwt);
       const wsid = header(req, "x-webcake-session-id");
       if (wsid) session.api.switchSession(wsid);
     }
@@ -424,17 +549,13 @@ export async function startHttpServer(port: number): Promise<void> {
     // 401 + WWW-Authenticate so the client (re)opens the Connect page by itself.
     const dead = await isDeadJwt(session ? session.api.token : jwt);
     if (OAUTH_ENFORCED && (!jwt || dead)) {
-      res.writeHead(401, {
-        "www-authenticate": `Bearer error="invalid_token", resource_metadata="${publicBase(req)}${WELL_KNOWN_PR}"`,
-        "content-type": "application/json",
-      });
-      const why = dead ? "WebCake session expired — reconnect (Connect) to renew it." : "Authentication required — connect via OAuth.";
-      res.end(JSON.stringify({ error: "invalid_token", error_description: why }));
+      sendUnauthorized(req, res, dead ? "WebCake session expired — reconnect (Connect) to renew it." : "Authentication required — connect via OAuth.");
       return;
     }
 
     try {
       if (session) {
+        track(session, res);
         const body = req.method === "POST" ? await readBody(req) : undefined;
         await runWithConfigScope(session.scope, () => session.transport.handleRequest(req, res, body));
         return;
@@ -448,11 +569,26 @@ export async function startHttpServer(port: number): Promise<void> {
           // by every instance; never the server's own config file.
           const account = accountOf(jwt);
           let api: WebcakeCmsApi | undefined;
-          // Writes go to account_id only after /@me accepted the token (AuthPlug checks the
-          // signature), so a forged JWT can't write into someone else's preferences.
-          let verified: { token: string; ok: Promise<boolean> } | undefined;
+          // account_id is an unverified claim: prefs are read and written only after /@me
+          // accepted the token (AuthPlug checks the signature), so a forged JWT can't reach
+          // someone else's. Enforced: a token the backend rejects opens no session at all (a
+          // forged JWT can't fill the table and evict real ones); a timeout/5xx still goes through.
+          const check = jwt && (OAUTH_ENFORCED || account) ? await checkToken(req) : "unknown";
+          if (OAUTH_ENFORCED && check === "rejected") {
+            if (oauthCred) await markJwtDead(jwt); // our own token wraps it: make refresh stop re-issuing it
+            sendUnauthorized(req, res, "WebCake token rejected — reconnect (Connect) to renew it.");
+            return;
+          }
+          const cred = credOf(jwt);
+          if (!makeRoom(cred)) {
+            rpcError(res, 503, "Too many open sessions — retry shortly.");
+            return;
+          }
+          let verified: { token: string; ok: Promise<boolean> } | undefined =
+            check === "ok" ? { token: jwt!, ok: Promise.resolve(true) } : undefined;
+          const verifiedAccount = account && check === "ok" ? account : undefined;
           const scope: ConfigScope = {
-            values: account ? await loadPrefs(account) : {},
+            values: verifiedAccount ? await loadPrefs(verifiedAccount) : {},
             persist: (key, value) => {
               const a = api;
               if (!account || !a) return;
@@ -467,7 +603,9 @@ export async function startHttpServer(port: number): Promise<void> {
             const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
               sessionIdGenerator: () => randomUUID(),
               onsessioninitialized: (id: string) => {
-                sessions.set(id, { transport, api: api!, scope });
+                const s: Session = { transport, api: api!, scope, seen: Date.now(), account: verifiedAccount, cred, inflight: 0 };
+                track(s, res); // the initialize request itself
+                sessions.set(id, s);
               },
             });
             transport.onclose = () => {
@@ -494,7 +632,7 @@ export async function startHttpServer(port: number): Promise<void> {
       rpcError(res, 400, "Bad Request: missing mcp-session-id.");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (!res.headersSent) rpcError(res, 500, msg);
+      if (!res.headersSent) (e as any)?.status === 413 ? sendTooLarge(res) : rpcError(res, 500, msg);
     }
   });
 

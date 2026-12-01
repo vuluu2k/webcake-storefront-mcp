@@ -7,12 +7,13 @@
 // native binding to build. The API is synchronous to match the call sites.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 export const CONFIG_DIR = process.env.WEBCAKE_CONFIG_DIR || join(homedir(), ".webcake-storefront-mcp");
-mkdirSync(CONFIG_DIR, { recursive: true });
+// The config holds the WebCake JWT: owner-only.
+mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
 
 const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 
@@ -26,7 +27,8 @@ function readJson<T>(file: string, fallback: T): T {
 
 function writeJson(file: string, data: unknown): void {
   try {
-    writeFileSync(file, JSON.stringify(data), "utf-8");
+    writeFileSync(file, JSON.stringify(data), { encoding: "utf-8", mode: 0o600 });
+    chmodSync(file, 0o600); // mode only applies on create: tighten a file written by an older version
   } catch (e) {
     console.error("[db] write failed:", (e as Error)?.message ?? e);
   }

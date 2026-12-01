@@ -42,10 +42,10 @@ const elementSpec = z.object({
 });
 
 /** A source object, its JSON, or "cache:<id>" — a source parked by clone_page. */
-function parseSource(src: any): any {
+function parseSource(src: any, api: WebcakeCmsApi): any {
   if (src == null) return null;
   if (typeof src === "string" && src.startsWith("cache:")) {
-    const hit = getCached(src.slice(6));
+    const hit = getCached(api, src.slice(6));
     if (!hit) throw new Error(`${src} expired or unknown — run clone_page again.`);
     return JSON.parse(hit.text);
   }
@@ -324,7 +324,7 @@ Example children: [{ "type":"container", "children":[{"type":"image","opts":{...
     ({ source, page_id, page_kind }) =>
       handle(async () => {
         // Judge what a save would store: saves repair the one-answer mistakes first (fixed).
-        const parsed = structuredClone(parseSource(source));
+        const parsed = structuredClone(parseSource(source, api));
         const fixed = repairSource(parsed);
         // With page_id / page_kind it is judged like a save: popups + global sources + page kind.
         let kind: string | undefined = page_kind;
@@ -346,7 +346,7 @@ ONE page per site for type main (homepage) / error / maintain, and slugs are uni
     {
       name: z.string().describe("Page name"),
       slug: z.string().describe("URL slug WITHOUT a leading slash, e.g. 'about', 'collections', 'cart'. A leading '/' is stripped automatically (the storefront matches the bare path segment, so '/cart' would 404). Store pages MUST use the conventional slugs: category='collections', product detail='products', cart='cart', checkout='checkout', thank-you='complete'. The homepage needs no slug (pass is_homepage:true)."),
-      source: z.any().describe("Full page source { sections: [...] } (object or JSON string), or the source_ref \"cache:clone-N\" from clone_page"),
+      source: z.any().describe("Full page source { sections: [...] } (object or JSON string), or the source_ref \"cache:clone-<id>\" from clone_page"),
       type: z
         .enum(PAGE_KINDS)
         .optional()
@@ -370,7 +370,7 @@ ONE page per site for type main (homepage) / error / maintain, and slugs are uni
     },
     ({ name, slug, source, type, is_homepage, seo, custom_code, native_gap, dry_run }) =>
       handle(async () => {
-        const parsed = parseSource(source);
+        const parsed = parseSource(source, api);
         const fixed = repairSource(parsed);
         const validation: any = validatePage(parsed, undefined, await loadPageContext(api, type || (is_homepage ? "main" : undefined)));
         // Per-page code is judged against THIS source before anything is created.
@@ -532,11 +532,11 @@ Two-step safety: dry_run=true (default) previews; dry_run=false saves.`,
         const page = got?.page;
         if (!page) return { error: `Page "${page_id}" not found.` };
 
-        const source: any = parseSource(page.source && page.source.source) || newPageSkeleton();
+        const source: any = parseSource(page.source && page.source.source, api) || newPageSkeleton();
         const stored = structuredClone(source); // the version read: the write sends only the new section
         if (!Array.isArray(source.sections)) source.sections = [];
 
-        const sectionNode = reassignIds(parseSource(section));
+        const sectionNode = reassignIds(parseSource(section, api));
         if (!sectionNode || sectionNode.type !== "section") {
           return { error: "Provided 'section' is not a section node (type must be 'section')." };
         }

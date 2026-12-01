@@ -1,6 +1,6 @@
 // clone_page / get_clone_script: a rendered web page → native BuilderX sections (builder/clone.ts).
 // The converted source is parked in the result cache and handed to build_page by reference
-// (`source: "cache:clone-N"`), so every build_page guard (validation, slug, breakpoints) applies
+// (`source: "cache:clone-<id>"`), so every build_page guard (validation, slug, breakpoints) applies
 // and a 300 KB source never has to travel through the agent's context.
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -11,6 +11,7 @@ import { validatePage, walk } from "../builder/page.js";
 import { codeOf } from "../builder/element-schema.js";
 import { cachePut } from "./result-cache.js";
 import { cdnUpload } from "./builder-extras.js";
+import { assertPublicUrl, ssrfGuardOn } from "../ssrf.js";
 
 const RUN_HINT =
   "Open the page in your browser tool at ~1440px wide, let it load, run `script` there (chrome-devtools evaluate_script / claude-in-chrome javascript_tool / playwright evaluate — it is an async expression returning JSON), then call clone_page({ snapshot: <the result> }). For a faithful tablet/phone layout (what hides, mobile-only elements, real font sizes, rows that stay rows) also: for each [bp, width] of `probe_widths`, resize the viewport to that width, wait ~400 ms, evaluate `${probe_script}(${JSON.stringify(snapshot.probe)})` and set snapshot.probes[bp] to the result — before sending the snapshot. Without probes the clone still works, with guessed tablet/phone layout.";
@@ -25,13 +26,41 @@ async function captureWithChrome(url: string, width: number): Promise<any> {
     throw new Error("NO_BROWSER: playwright-core is not installed here.");
   }
   let browser: any;
+  // Hosted: WebRTC would open UDP to any address without touching page/context routing.
+  const args = ssrfGuardOn() ? ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] : [];
   try {
-    browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, headless: true } : { channel: "chrome", headless: true });
+    browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, headless: true, args } : { channel: "chrome", headless: true, args });
   } catch (e: any) {
     throw new Error(`NO_BROWSER: no local Chrome (${String(e?.message || e).split("\n")[0]}). Set CHROME_PATH or use get_clone_script.`);
   }
   try {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    // Service workers fetch outside routing; a capture doesn't need them.
+    const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block" });
+    // Hosted: Chrome would load internal addresses for the caller. context.route covers popups
+    // too. Chrome follows a redirect without routing the next hop, so the chain is walked here
+    // (every hop checked, at most 5) and the final answer is served under the first URL;
+    // WebSockets are closed outright.
+    // ponytail: a redirected document keeps its first URL as base (relative links resolve there).
+    if (ssrfGuardOn()) {
+      await context.routeWebSocket("**/*", (ws: any) => ws.close());
+      await context.route("**/*", async (route: any) => {
+        let u = route.request().url();
+        if (/^(data|blob):/.test(u)) return route.continue();
+        try {
+          for (let hop = 0; ; hop++) {
+            await assertPublicUrl(u);
+            const res = await route.fetch({ url: u, maxRedirects: 0 });
+            const loc = res.headers()["location"];
+            if (res.status() < 300 || res.status() > 399 || !loc) return await route.fulfill({ response: res });
+            if (hop >= 5) throw new Error("Too many redirects.");
+            u = new URL(loc, u).toString();
+          }
+        } catch {
+          await route.abort("blockedbyclient").catch(() => undefined);
+        }
+      });
+    }
+    const page = await context.newPage();
     await page.goto(url, { waitUntil: "networkidle", timeout: 45000 }).catch(() => undefined);
     return await capturePage(page, width);
   } finally {
@@ -116,7 +145,7 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
     "clone_page",
     `Clone a web page into NATIVE sections (text/image/button/form/video/container rows — no embed, no custom code; a list of product cards (picture + price, or linking to /products/…) becomes the store's own grid-product, or slider-product for a slider, with the source's columns, gaps, image ratio, name/price colours and buy button; category tiles linking to /collections/… become grid-category / slider-category, blog cards linking to /blogs/… post-list / slider-post; a linked card or picture keeps its click-through). Pass url (captured with a local Chrome when available) or snapshot (from get_clone_script run in your browser). Layout comes from the real boxes: side-by-side → a row with measured column widths (collapses on tablet/mobile), stacked → a column. Returns an outline, text coverage, fonts, notes on everything approximated or skipped, the validation result and source_ref. Then: build_page({ name, slug, source: source_ref, dry_run:true }) → dry_run:false. rehost_images:true uploads every image to the WebCake CDN first (the storefront shows CDN images only) — do it for a page you will keep. Clone only pages the user owns or may copy; rewrite copy/branding to theirs.`,
     {
-      url: z.string().url().optional().describe("Page to clone (public URL)"),
+      url: z.string().url().regex(/^https?:\/\//i, "http(s) URLs only").optional().describe("Page to clone (public http(s) URL)"),
       snapshot: z.any().optional().describe("Result of the get_clone_script script (object or JSON string), instead of url"),
       width: z.number().int().min(320).max(1920).optional().describe("Capture width in px (default 1440)"),
       skip_chrome: z.boolean().optional().describe("Leave out the source's header/footer/nav (use the site's global ones). Default false"),
@@ -127,6 +156,7 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
         let snap = typeof snapshot === "string" ? JSON.parse(snapshot) : snapshot;
         if (!snap) {
           if (!url) throw new Error("Pass url or snapshot.");
+          await assertPublicUrl(url);
           try {
             snap = await captureWithChrome(url, width || 1440);
           } catch (e: any) {
@@ -141,7 +171,7 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
         const v: any = validatePage(out.source);
         const byCode: Record<string, number> = {};
         for (const w of v.warnings || []) byCode[codeOf(w)] = (byCode[codeOf(w)] || 0) + 1;
-        const ref = cachePut(`clone ${snap.url || url || ""}`, JSON.stringify(out.source));
+        const ref = cachePut(api, `clone ${snap.url || url || ""}`, JSON.stringify(out.source));
         return {
           url: snap.url || url,
           title: snap.title,

@@ -3,6 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { WebcakeCmsApi } from "../api.js";
 import type { Handle } from "../server.js";
 import { pagesWithSources, pageWithSource } from "./page-read.js";
+import { fetchPublic } from "../ssrf.js";
 
 const IMAGE_EXT_RE = /\.(jpe?g|png|gif|webp|svg|avif|bmp|ico)(\?[^"')\s]*)?$/i;
 const URL_IN_CSS_RE = /url\(\s*['"]?([^'")\s]+)['"]?\s*\)/g;
@@ -265,7 +266,7 @@ Use these as building blocks when drafting an image-gen brief.`;
     const timer = setTimeout(() => ctrl.abort(), 20000);
     let res;
     try {
-      res = await fetch(url, { signal: ctrl.signal });
+      res = await fetchPublic(url, { signal: ctrl.signal });
     } catch (e) {
       clearTimeout(timer);
       return { ok: false, error: `fetch failed: ${(e as any).message}` };
