@@ -364,7 +364,8 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
 
 export async function startHttpServer(port: number): Promise<void> {
   enableSsrfGuard(); // hosted: caller-supplied URLs may only reach public addresses
-  type Session = { transport: StreamableHTTPServerTransport; api: WebcakeCmsApi; scope: ConfigScope; seen: number };
+  // account = the one /@me confirmed at initialize (undefined when it could not be confirmed).
+  type Session = { transport: StreamableHTTPServerTransport; api: WebcakeCmsApi; scope: ConfigScope; seen: number; account?: string };
   // Kept in least-recently-used order (a touch re-inserts), so the oldest idle one is first.
   const sessions = new Map<string, Session>();
   const evict = (id: string, s: Session) => {
@@ -475,8 +476,15 @@ export async function startHttpServer(port: number): Promise<void> {
       sessions.set(sidHeader!, session);
     }
 
-    // An open session picks up a renewed credential in place (no re-initialize needed).
+    // An open session picks up a renewed credential in place (no re-initialize needed) — only a
+    // token /@me accepts for the account verified at init. Another account's token would drive
+    // this session (its saved site, open drafts) as someone else, so it is refused untouched.
     if (session && jwt && jwt !== session.api.token && !(await isDeadJwt(jwt))) {
+      const sameAccount = !!session.account && accountOf(jwt) === session.account && (await apiFromRequest(req).getMe().then(() => true, () => false));
+      if (!sameAccount) {
+        rpcError(res, 403, "This credential belongs to another account than this session — start a new session (reconnect).");
+        return;
+      }
       session.api.switchToken(jwt);
       const wsid = header(req, "x-webcake-session-id");
       if (wsid) session.api.switchSession(wsid);
@@ -516,8 +524,9 @@ export async function startHttpServer(port: number): Promise<void> {
           let verified: { token: string; ok: Promise<boolean> } | undefined = account
             ? { token: jwt!, ok: apiFromRequest(req).getMe().then(() => true, () => false) }
             : undefined;
+          const verifiedAccount = account && (await verified!.ok) ? account : undefined;
           const scope: ConfigScope = {
-            values: account && (await verified!.ok) ? await loadPrefs(account) : {},
+            values: verifiedAccount ? await loadPrefs(verifiedAccount) : {},
             persist: (key, value) => {
               const a = api;
               if (!account || !a) return;
@@ -534,7 +543,7 @@ export async function startHttpServer(port: number): Promise<void> {
               onsessioninitialized: (id: string) => {
                 const oldest = sessions.entries().next().value;
                 if (sessions.size >= MAX_SESSIONS && oldest) evict(oldest[0], oldest[1]);
-                sessions.set(id, { transport, api: api!, scope, seen: Date.now() });
+                sessions.set(id, { transport, api: api!, scope, seen: Date.now(), account: verifiedAccount });
               },
             });
             transport.onclose = () => {
