@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.15.4] - 2026-12-01
+
+### Fixed
+- Trang consent OAuth nay không còn tin vào tham số `client_host`/`client_name` trên URL của chính nó (ai cũng có thể sửa để trang hiện sai app đang xin quyền); trang nay gọi endpoint mới `GET /oauth/client-info?state=…` để tra lượt `/authorize` đang chờ ngay trên server theo `state`, trả về đúng host và tên của client thật mà không tiêu state đó.
+
 ## [2.15.3] - 2026-12-01
 
 ### Fixed
