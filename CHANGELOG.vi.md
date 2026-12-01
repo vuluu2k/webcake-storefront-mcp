@@ -5,6 +5,20 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.15.1] - 2026-12-01
+
+### Changed
+- Luồng OAuth connector từ xa (`/register`, `/authorize`) nay chỉ nhận `redirect_uri` là callback của một MCP client đã biết (claude.ai, claude.com, chatgpt.com, platform.openai.com, vscode.dev, insiders.vscode.dev) hoặc một URI loopback, bịt đường open-redirect từng cho phép đăng ký một callback tuỳ ý; có thể thêm host khác qua `WEBCAKE_OAUTH_REDIRECT_HOSTS`.
+- `/authorize` nay đặt một cookie ngắn hạn gắn với lượt đăng nhập đang chờ, và `/oauth/callback` yêu cầu đúng cookie đó, nên một link callback mang `state` của người khác không còn gắn được lượt đăng nhập WebCake của nạn nhân vào client của kẻ tấn công; cookie dùng tiền tố `__Host-` khi chạy qua https.
+- Server từ xa không còn nhận API host do caller tự chọn: `x-webcake-api-url` / `?api_url=` bị bỏ khỏi `/mcp`, và tham số `api_url` của tool `update_auth` nay phải khớp một trong các endpoint có sẵn ở `ENVIRONMENTS` thay vì nhận URL bất kỳ.
+- `x-webcake-env: local` (và `?env=local`) nay bị bỏ qua trừ khi chính tiến trình server đang chạy với `WEBCAKE_ENV=local`, nên một client từ xa không còn chuyển hướng được các lệnh gọi backend của server về localhost.
+- Header `x-webcake-jwt` rỗng nay bị coi như thiếu hẳn, nên một request gửi token trống sẽ đi đúng luồng Connect/401 thay vì được chuyển tiếp mà không có credential.
+- Nâng dependency `zod` từ 3 lên 4 (vá GHSA-mrhx-c7xc-m3w5) và chuyển việc sinh JSON Schema cho `search_tools`, `invoke_tool`, và action `help` của mọi family tool sang `z.toJSONSchema` có sẵn của zod 4, bỏ dependency `zod-to-json-schema`; hình dạng input/output của các tool không đổi.
+- Nâng phiên bản Node.js tối thiểu lên 20.9 và nâng dependency `sharp` đi kèm lên 0.35.6.
+
+### Internal
+- Thêm `SECURITY.md` mô tả cách báo cáo lỗ hổng qua kênh riêng tư, và workflow GitHub Actions chạy hằng tuần/trên PR gồm `npm audit` (mức high, dependency runtime) và quét secret bằng TruffleHog.
+
 ## [2.15.0] - 2026-11-30
 
 ### Changed

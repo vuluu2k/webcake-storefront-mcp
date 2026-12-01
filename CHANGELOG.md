@@ -5,6 +5,20 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.15.1] - 2026-12-01
+
+### Changed
+- The remote OAuth connector (`/register`, `/authorize`) now only accepts a `redirect_uri` that is a known MCP client callback (claude.ai, claude.com, chatgpt.com, platform.openai.com, vscode.dev, insiders.vscode.dev) or a loopback URI, closing an open-redirect path that let an attacker register an arbitrary callback; extra hosts can be allow-listed via `WEBCAKE_OAUTH_REDIRECT_HOSTS`.
+- `/authorize` now sets a short-lived cookie tied to the pending login and `/oauth/callback` requires it, so a callback link carrying someone else's `state` can no longer bind a victim's WebCake login to an attacker's client; the cookie uses the `__Host-` prefix when served over https.
+- The remote server no longer accepts a caller-chosen API host: `x-webcake-api-url` / `?api_url=` are removed from `/mcp`, and the `update_auth` tool's `api_url` argument must now match one of the built-in `ENVIRONMENTS` endpoints instead of any URL.
+- `x-webcake-env: local` (and `?env=local`) is now ignored unless the server process itself is running with `WEBCAKE_ENV=local`, so a remote client can no longer redirect the server's backend calls to localhost.
+- An empty `x-webcake-jwt` header is now treated the same as a missing one, so a request sending a blank token correctly gets the Connect/401 flow instead of being forwarded with no credential.
+- Upgraded the `zod` dependency from 3 to 4 (fixes GHSA-mrhx-c7xc-m3w5) and switched JSON Schema generation for `search_tools`, `invoke_tool`, and every family tool's `help` action to zod 4's built-in `z.toJSONSchema`, dropping the `zod-to-json-schema` dependency; tool input/output shapes are unchanged.
+- Raised the minimum supported Node.js version to 20.9 and bumped the bundled `sharp` dependency to 0.35.6.
+
+### Internal
+- Added `SECURITY.md` describing private vulnerability reporting and a weekly/PR GitHub Actions workflow that runs `npm audit` (high severity, runtime dependencies) and a TruffleHog secrets scan.
+
 ## [2.15.0] - 2026-11-30
 
 ### Changed
