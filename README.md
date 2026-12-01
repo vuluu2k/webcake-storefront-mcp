@@ -169,6 +169,11 @@ Override a preset with `WEBCAKE_API_URL` / `WEBCAKE_APP_URL`. Optional, configur
 `PEXELS_API_KEY` (search_images). Token / session / site can also be set
 in chat via `update_auth` and `switch_site` — saved to a local config file at `~/.webcake-storefront-mcp/`.
 
+`clone_page` opens the source page in a local Chrome (`CHROME_PATH` to pick the binary) **with Chrome's
+sandbox on**. Where the sandbox can't start (some containers, root without user namespaces), set
+`CHROMIUM_NO_SANDBOX=1` to run it without — a warning is logged on every launch, since a malicious page
+could then reach the host process. Prefer fixing the host (non-root user, Chrome's seccomp profile).
+
 `serve` with Postgres/Redis: set `WEBCAKE_TOKEN_KEY` (`openssl rand -base64 32`) to encrypt the stored WebCake
 jwt/wsid (AES-256-GCM); OAuth tokens are only stored as SHA-256 hashes. Without it they stay plaintext and
 the server logs a warning at startup.

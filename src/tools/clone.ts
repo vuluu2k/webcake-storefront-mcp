@@ -28,8 +28,13 @@ async function captureWithChrome(url: string, width: number): Promise<any> {
   let browser: any;
   // Hosted: WebRTC would open UDP to any address without touching page/context routing.
   const args = ssrfGuardOn() ? ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] : [];
+  // Playwright passes --no-sandbox unless chromiumSandbox is true, and the page loaded is
+  // untrusted. CHROMIUM_NO_SANDBOX=1 is the opt-out for hosts where the sandbox can't start.
+  const noSandbox = process.env.CHROMIUM_NO_SANDBOX === "1";
+  if (noSandbox) console.error("[clone] CHROMIUM_NO_SANDBOX=1: Chrome runs WITHOUT its sandbox; a page exploit reaches this process.");
+  const target = process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: "chrome" };
   try {
-    browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, headless: true, args } : { channel: "chrome", headless: true, args });
+    browser = await chromium.launch({ ...target, headless: true, args, chromiumSandbox: !noSandbox });
   } catch (e: any) {
     throw new Error(`NO_BROWSER: no local Chrome (${String(e?.message || e).split("\n")[0]}). Set CHROME_PATH or use get_clone_script.`);
   }
