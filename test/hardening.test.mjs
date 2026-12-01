@@ -126,3 +126,26 @@ test("login: state thiếu hoặc sai → 400, đúng state mới lưu token; fi
   assert.equal(statSync(dir).mode & 0o777, 0o700);
   assert.equal(statSync(join(dir, "config.json")).mode & 0o777, 0o600);
 });
+
+test("global source: cache theo phiên + site, phiên/site khác không đọc được qua id", async () => {
+  const gs = { id: "GS-1", component: "popup", type: "default", source: JSON.stringify({ id: "POPUP", type: "popup" }) };
+  // a fake session api whose backend answers `backend[siteId]`
+  const backend = { "SITE-A": [gs] };
+  const api = (site) => {
+    const state = { siteId: site };
+    const list = async () => ({ data: backend[state.siteId] ?? [] });
+    return new Proxy(state, {
+      get: (t, k) => (k in t ? t[k] : k === "getAllGlobalSources" || k === "getGlobalSources" ? list : k === "getSourceCart" ? async () => ({ data: [] }) : async () => null),
+    });
+  };
+  const detail = (t) => t.get_global_source_detail.handler({ global_source_id: "GS-1" }, {}).then((r) => r.content[0].text);
+  const owner = api("SITE-A");
+  const a = toolsOf(createServer(owner, { tools: "all" }));
+  assert.match(await detail(a), /"id": ?"GS-1"/); // fetched + cached for this session, SITE-A
+  // another session (its backend has no GS-1) must not get it from A's cache
+  const b = toolsOf(createServer(api("SITE-B"), { tools: "all" }));
+  assert.match(await detail(b), /not found/);
+  // the same session after switching site doesn't serve SITE-A's entry either
+  owner.siteId = "SITE-C";
+  assert.match(await detail(a), /not found/);
+});

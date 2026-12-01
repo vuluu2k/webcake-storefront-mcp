@@ -195,21 +195,35 @@ export function buildTreeText(source: any): string {
 // from API with the correct filter and feed results into the cache. Subsequent
 // detail/search/element tools can resolve by ID from cache without re-fetching.
 
-const _gsById = new Map<string, { gs: any; time: number }>(); // id → { gs, time }
+// One map per session (dies with it), each entry tagged with its site: on a shared server a
+// module-level map let one session read another site's global source by id.
+const _gsBySession = new WeakMap<WebcakeCmsApi, Map<string, { gs: any; time: number; site: string }>>(); // id → { gs, time, site }
 const CACHE_TTL = 30000;
 
+function gsCache(api: WebcakeCmsApi) {
+  let m = _gsBySession.get(api);
+  if (!m) _gsBySession.set(api, (m = new Map()));
+  return m;
+}
+
+/** A cached global source of this session's current site, or undefined. */
+function cachedGs(api: WebcakeCmsApi, id: string) {
+  const e = gsCache(api).get(id);
+  return e && e.site === api.siteId ? e : undefined;
+}
+
 /** Feed API results into cache */
-function cacheItems(items: any[]): void {
+function cacheItems(api: WebcakeCmsApi, items: any[]): void {
   if (!Array.isArray(items)) return;
   const now = Date.now();
   for (const item of items) {
-    if (item?.id) _gsById.set(String(item.id), { gs: item, time: now });
+    if (item?.id) gsCache(api).set(String(item.id), { gs: item, time: now, site: api.siteId });
   }
 }
 
-function invalidateGsCache(): void {
+function invalidateGsCache(api: WebcakeCmsApi): void {
   forgetPageContext();
-  _gsById.clear();
+  gsCache(api).clear();
 }
 
 /** Fetch global sources by component from API and cache results */
@@ -218,7 +232,7 @@ async function fetchByComponent(api: WebcakeCmsApi, component: string): Promise<
     ? await api.getSourceCart()
     : await api.getGlobalSources({ component });
   const items = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
-  cacheItems(items);
+  cacheItems(api, items);
   return items;
 }
 
@@ -231,7 +245,7 @@ async function fetchAll(api: WebcakeCmsApi): Promise<any[]> {
   const gsList = Array.isArray(gsRes?.data) ? gsRes.data : (Array.isArray(gsRes) ? gsRes : []);
   const cartList = Array.isArray(cartRes?.data) ? cartRes.data : (Array.isArray(cartRes) ? cartRes : []);
   const merged = [...gsList, ...cartList];
-  cacheItems(merged);
+  cacheItems(api, merged);
   return merged;
 }
 
@@ -244,7 +258,7 @@ async function getGsWithSource(
   const id = String(globalSourceId);
 
   // 1. Cache hit?
-  const cached = _gsById.get(id);
+  const cached = cachedGs(api, id);
   if (cached && Date.now() - cached.time < CACHE_TTL) {
     return { gs: cached.gs, source: parseSource(cached.gs.source) };
   }
@@ -256,7 +270,7 @@ async function getGsWithSource(
     await fetchAll(api);
   }
 
-  const entry = _gsById.get(id);
+  const entry = cachedGs(api, id);
   if (!entry) return { error: `Global source "${globalSourceId}" not found. Provide component param or call list_global_sources first.` };
   return { gs: entry.gs, source: parseSource(entry.gs.source) };
 }
@@ -446,7 +460,7 @@ events/bindings = REPLACE the whole array — pass the COMPLETE list (read it fi
         // Resolve dry_run: explicit param wins, otherwise follow confirm_mode setting
         const dry_run = dryRunParam !== undefined ? dryRunParam : getConfirmMode() === "always_confirm";
         // Force fresh read before write to avoid stale cache overwriting newer data
-        invalidateGsCache();
+        invalidateGsCache(api);
         const { gs, source, error } = await getGsWithSource(api, global_source_id, component);
         if (error) return { error };
         if (!source) return { error: "Global source has no source data" };
@@ -496,7 +510,7 @@ events/bindings = REPLACE the whole array — pass the COMPLETE list (read it fi
         } else {
           res = await api.updateGlobalSource({ global_source_id, source, type: gs.component, site_id: api.siteId });
         }
-        invalidateGsCache();
+        invalidateGsCache(api);
 
         const saved = res && res.data;
         if (!saved) return { error: "Backend returned empty response — update may not have persisted", sent_length: newLen };
@@ -523,7 +537,7 @@ Same merge rules: style/config/specials = shallow merge, events/bindings = repla
     ({ global_source_id, component, dry_run: dryRunParam, updates: elementUpdates, allow_shrink }) =>
       handle(async () => {
         const dry_run = dryRunParam !== undefined ? dryRunParam : getConfirmMode() === "always_confirm";
-        invalidateGsCache();
+        invalidateGsCache(api);
         const { gs, source, error } = await getGsWithSource(api, global_source_id, component);
         if (error) return { error };
         if (!source) return { error: "Global source has no source data" };
@@ -574,7 +588,7 @@ Same merge rules: style/config/specials = shallow merge, events/bindings = repla
         } else {
           res = await api.updateGlobalSource({ global_source_id, source, type: gs.component, site_id: api.siteId });
         }
-        invalidateGsCache();
+        invalidateGsCache(api);
 
         const saved = res && res.data;
         if (!saved) return { error: "Backend returned empty response — update may not have persisted", sent_length: newLen };
@@ -605,7 +619,7 @@ Same merge rules: style/config/specials = shallow merge, events/bindings = repla
         const res = component === "cart-droppable"
           ? await api.createSourceCart(params)
           : await api.createGlobalSource(params);
-        invalidateGsCache();
+        invalidateGsCache(api);
         return res;
       })
   );
@@ -626,7 +640,7 @@ Safeguarded: blocks if new source is <50% of existing size. For element-level ch
     ({ global_source_id, source: newSourceInput, allow_shrink }) =>
       handle(async () => {
         // Force fresh read before write to avoid stale cache
-        invalidateGsCache();
+        invalidateGsCache(api);
         const { gs, source: existingSource, error } = await getGsWithSource(api, global_source_id);
         if (error) return { error };
 
@@ -656,7 +670,7 @@ Safeguarded: blocks if new source is <50% of existing size. For element-level ch
         } else {
           await api.updateGlobalSource({ global_source_id, source: newSourceObj, type: gs.component, site_id: api.siteId });
         }
-        invalidateGsCache();
+        invalidateGsCache(api);
 
         return { success: true, global_source_id, new_length: newLen };
       })
@@ -671,7 +685,7 @@ Safeguarded: blocks if new source is <50% of existing size. For element-level ch
     ({ global_source_id }) =>
       handle(async () => {
         const res = await api.deleteGlobalSource({ global_source_id, site_id: api.siteId });
-        invalidateGsCache();
+        invalidateGsCache(api);
         return res;
       })
   );
