@@ -115,15 +115,17 @@ export async function createDraft(siteId: string, meta: PageDraftMeta): Promise<
   return draft;
 }
 
-/** Fetch a live (non-expired) draft, or null if missing/expired. Slides the TTL on touch. */
-export async function getDraft(draftId: string): Promise<PageDraft | null> {
+/** Fetch a live (non-expired) draft of `siteId`, or null if missing/expired/another site's.
+ *  Slides the TTL on touch. */
+export async function getDraft(draftId: string, siteId: string): Promise<PageDraft | null> {
   const redis = getRedis();
   if (redis) {
     try {
       const raw = await redis.get(REDIS_PREFIX + draftId);
-      if (!raw) return null;
+      const d = raw ? (JSON.parse(raw) as PageDraft) : null;
+      if (!d || d.site_id !== siteId) return null;
       await redis.pexpire(REDIS_PREFIX + draftId, TTL_MS); // slide the TTL on every touch
-      return JSON.parse(raw) as PageDraft;
+      return d;
     } catch (e: any) {
       console.error("[draft-cache] redis get failed, using memory:", e?.message ?? e);
     }
@@ -131,8 +133,9 @@ export async function getDraft(draftId: string): Promise<PageDraft | null> {
   const now = Date.now();
   sweep(now);
   const d = store.get(draftId);
-  if (d) d.created = now; // slide the memory TTL on touch
-  return d ?? null;
+  if (!d || d.site_id !== siteId) return null;
+  d.created = now; // slide the memory TTL on touch
+  return d;
 }
 
 /** Persist a draft, refreshing its created clock (re-set with TTL). */
@@ -153,8 +156,8 @@ export async function setDraft(draft: PageDraft): Promise<void> {
 }
 
 /** Append one section to a draft and persist. Returns the updated draft, or null if missing. */
-export async function appendDraftSection(draftId: string, sectionNode: any): Promise<PageDraft | null> {
-  const draft = await getDraft(draftId);
+export async function appendDraftSection(draftId: string, siteId: string, sectionNode: any): Promise<PageDraft | null> {
+  const draft = await getDraft(draftId, siteId);
   if (!draft) return null;
   draft.sections.push(sectionNode);
   await setDraft(draft);
@@ -196,22 +199,14 @@ export async function listDrafts(siteId: string): Promise<PageDraftSummary[]> {
   return out;
 }
 
-/** Delete a draft + remove it from its site index (best-effort site lookup). */
-export async function delDraft(draftId: string): Promise<void> {
+/** Delete a draft of `siteId` + remove it from that site's index (another site's draft is left alone). */
+export async function delDraft(draftId: string, siteId: string): Promise<void> {
+  if (!(await getDraft(draftId, siteId))) return;
   const redis = getRedis();
   if (redis) {
     try {
-      let siteId: string | undefined;
-      const raw = await redis.get(REDIS_PREFIX + draftId);
-      if (raw) {
-        try {
-          siteId = (JSON.parse(raw) as PageDraft).site_id;
-        } catch {
-          /* ignore malformed entry */
-        }
-      }
       await redis.del(REDIS_PREFIX + draftId);
-      if (siteId) await redis.srem(REDIS_IDX_PREFIX + siteId, draftId);
+      await redis.srem(REDIS_IDX_PREFIX + siteId, draftId);
       return;
     } catch (e: any) {
       console.error("[draft-cache] redis del failed, using memory:", e?.message ?? e);

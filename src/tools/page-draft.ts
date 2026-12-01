@@ -26,6 +26,20 @@ function parseSource(src: any): any {
   return typeof src === "string" ? JSON.parse(src) : src;
 }
 
+// Drafts live in our cache, not the backend, so nothing else checks that the caller may use
+// api.siteId (a remote ?site_id= is the caller's claim). Confirm it once per session, token and
+// site, the way switch_site does.
+const verifiedSite = new WeakMap<WebcakeCmsApi, string>();
+async function draftSite(api: WebcakeCmsApi): Promise<string> {
+  const key = `${api.token}\n${api.siteId}`;
+  if (verifiedSite.get(api) !== key) {
+    const site: any = api.siteId ? await api.getSiteInfo().catch(() => null) : null;
+    if (!site?.data) throw new Error(`Cannot access site "${api.siteId}". Pick one with list_my_sites + switch_site.`);
+    verifiedSite.set(api, key);
+  }
+  return api.siteId;
+}
+
 function newPageId(res: any): string | null {
   return (res && res.data && res.data.id) || (res && res.id) || null;
 }
@@ -71,7 +85,7 @@ ONE page per site for type main (homepage) / error / maintain, and slugs are uni
         const conflict = await checkPageCreateConflict(api, { kind: type, slug, is_homepage });
         if (conflict) return { error: conflict.error, existing_page: conflict.existing_page };
 
-        const draft = await createDraft(api.siteId, { name, slug, type, is_homepage, seo });
+        const draft = await createDraft(await draftSite(api), { name, slug, type, is_homepage, seo });
         return {
           draft_id: draft.draft_id,
           meta: draft.meta,
@@ -90,7 +104,8 @@ ONE page per site for type main (homepage) / error / maintain, and slugs are uni
     },
     ({ draft_id, section }) =>
       handle(async () => {
-        const draft = await getDraft(draft_id);
+        const site = await draftSite(api);
+        const draft = await getDraft(draft_id, site);
         if (!draft) return DRAFT_EXPIRED;
 
         const sectionNode = reassignIds(parseSource(section));
@@ -100,7 +115,7 @@ ONE page per site for type main (homepage) / error / maintain, and slugs are uni
 
         const fixed = repairSource({ sections: [sectionNode] });
         const validation: any = validatePage({ sections: [sectionNode] });
-        const updated = await appendDraftSection(draft_id, sectionNode);
+        const updated = await appendDraftSection(draft_id, site, sectionNode);
         return {
           draft_id,
           section_id: sectionNode.id,
@@ -119,7 +134,7 @@ ONE page per site for type main (homepage) / error / maintain, and slugs are uni
     },
     ({ draft_id }) =>
       handle(async () => {
-        const draft = await getDraft(draft_id);
+        const draft = await getDraft(draft_id, await draftSite(api));
         if (!draft) return DRAFT_EXPIRED;
         return {
           draft_id: draft.draft_id,
@@ -137,7 +152,7 @@ ONE page per site for type main (homepage) / error / maintain, and slugs are uni
     "list_page_drafts",
     "List local page drafts for the current site (summaries only: id, name, slug, type, section count, commit progress, updated_at).",
     {},
-    () => handle(async () => ({ drafts: await listDrafts(api.siteId) })),
+    () => handle(async () => ({ drafts: await listDrafts(await draftSite(api)) })),
   );
 
   server.tool(
@@ -151,7 +166,8 @@ RESUMABLE: if a request fails mid-commit, the draft keeps its page_id + committe
     },
     ({ draft_id, dry_run }) =>
       handle(async () => {
-        const draft = await getDraft(draft_id);
+        const site = await draftSite(api);
+        const draft = await getDraft(draft_id, site);
         if (!draft) return DRAFT_EXPIRED;
 
         const full = { sections: draft.sections };
@@ -228,7 +244,7 @@ RESUMABLE: if a request fails mid-commit, the draft keeps its page_id + committe
           );
 
           const pageId = draft.page_id!;
-          await delDraft(draft_id);
+          await delDraft(draft_id, site);
           return { success: true, page_id: pageId, total_sections: total, stats: validation.stats, ...(metaWarning ? { warning: metaWarning } : {}) };
         } catch (e) {
           const committed = draft.committed_count ?? 0;
@@ -251,7 +267,7 @@ RESUMABLE: if a request fails mid-commit, the draft keeps its page_id + committe
     },
     ({ draft_id }) =>
       handle(async () => {
-        await delDraft(draft_id);
+        await delDraft(draft_id, await draftSite(api));
         return { success: true };
       }),
   );

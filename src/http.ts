@@ -450,11 +450,14 @@ export async function startHttpServer(port: number): Promise<void> {
           // by every instance; never the server's own config file.
           const account = accountOf(jwt);
           let api: WebcakeCmsApi | undefined;
-          // Writes go to account_id only after /@me accepted the token (AuthPlug checks the
-          // signature), so a forged JWT can't write into someone else's preferences.
-          let verified: { token: string; ok: Promise<boolean> } | undefined;
+          // account_id is an unverified claim: prefs are read and written only after /@me
+          // accepted the token (AuthPlug checks the signature), so a forged JWT can't reach
+          // someone else's. The probe has no onAuthExpired, so it never opens a login.
+          let verified: { token: string; ok: Promise<boolean> } | undefined = account
+            ? { token: jwt!, ok: apiFromRequest(req).getMe().then(() => true, () => false) }
+            : undefined;
           const scope: ConfigScope = {
-            values: account ? await loadPrefs(account) : {},
+            values: account && (await verified!.ok) ? await loadPrefs(account) : {},
             persist: (key, value) => {
               const a = api;
               if (!account || !a) return;
