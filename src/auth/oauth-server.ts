@@ -423,7 +423,7 @@ export type StartAuthorizeParams = {
 };
 
 export type StartAuthorizeResult =
-  | { ok: true; internalState: string }
+  | { ok: true; internalState: string; client: OAuthClient }
   | { ok: false; error: string; error_description: string; redirectable: boolean };
 
 export async function startAuthorize(p: StartAuthorizeParams): Promise<StartAuthorizeResult> {
@@ -450,7 +450,7 @@ export async function startAuthorize(p: StartAuthorizeParams): Promise<StartAuth
     scope: p.scope ?? undefined,
     expiresAt: now() + PENDING_TTL,
   });
-  return { ok: true, internalState };
+  return { ok: true, internalState, client };
 }
 
 export type CompleteAuthorizeResult =
@@ -618,6 +618,10 @@ export async function exchangeToken(p: TokenParams): Promise<TokenResult> {
     const r = p.refresh_token ? await store.takeRefresh(p.refresh_token) : undefined;
     if (!r) {
       return { ok: false, status: 400, error: "invalid_grant", error_description: "Unknown or expired refresh token." };
+    }
+    // A refresh token is bound to the client it was issued to (RFC 6749 §6); it is already spent here.
+    if (r.client_id !== p.client_id) {
+      return { ok: false, status: 400, error: "invalid_grant", error_description: "client_id does not match the refresh token." };
     }
     if (await isDeadJwt(r.cred.jwt)) {
       return { ok: false, status: 400, error: "invalid_grant", error_description: "WebCake session expired — sign in again (Connect)." };

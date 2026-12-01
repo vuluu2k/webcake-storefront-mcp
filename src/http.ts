@@ -7,7 +7,7 @@
 // /favicon.svg, /health, and a full OAuth 2.1 flow so the claude.ai connector can
 // authenticate. See src/auth/oauth-server.ts for the OAuth AS implementation.
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { createServer } from "./server.js";
@@ -173,6 +173,14 @@ function htmlError(res: ServerResponse, status: number, message: string): void {
   res.end(`<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;padding:40px;max-width:520px;margin:auto"><h2>WebCake Storefront MCP</h2><p>${message}</p></body>`);
 }
 
+// Fragment callback: the consent page may return token/wsid/state in the URL #fragment, which
+// never reaches a server, proxy log or Referer. This static page (nothing in it comes from the
+// request) lifts them into a same-origin POST, so the SameSite=Lax pending cookie rides along.
+// No form-action in the CSP: it would also block the POST's 302 back to the AI client.
+const FRAGMENT_SCRIPT = `var h=new URLSearchParams(location.hash.slice(1)),q=new URLSearchParams(location.search),f=document.forms[0];["token","wsid","state"].forEach(function(k){f.elements[k].value=h.get(k)||q.get(k)||""});history.replaceState(null,"",location.pathname);f.submit();`;
+const FRAGMENT_CSP = `default-src 'none'; script-src 'sha256-${createHash("sha256").update(FRAGMENT_SCRIPT).digest("base64")}'; base-uri 'none'; frame-ancestors 'none'`;
+const FRAGMENT_HTML = `<!doctype html><meta charset="utf-8"><title>Connecting…</title><p>Connecting to WebCake…</p><form method="post" action="${OAUTH_CALLBACK}"><input type="hidden" name="token"><input type="hidden" name="wsid"><input type="hidden" name="state"></form><script>${FRAGMENT_SCRIPT}</script><noscript>Enable JavaScript to finish connecting.</noscript>`;
+
 /** The public origin of this server, honouring reverse-proxy headers. */
 function publicBase(req: IncomingMessage): string {
   const fwdHost = req.headers["x-forwarded-host"];
@@ -272,19 +280,35 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
       return true;
     }
     // Build the consent URL: /mcp-storefront?redirect_uri=<callback>&state=<internalState>
-    // The SPA will redirect back to callback with ?token=<jwt>&wsid=<wsid>&state=<internalState>
-    const callback = `${issuer}${OAUTH_CALLBACK}`;
-    const consentBase = storefrontConsentUrl();
-    const loginUrl = `${consentBase}?redirect_uri=${encodeURIComponent(callback)}&state=${encodeURIComponent(result.internalState)}`;
+    // The SPA will redirect back to callback with the token, wsid and state (#fragment or ?query).
+    // client_host / client_name let the consent page show which app is being connected.
+    const consent = new URL(storefrontConsentUrl());
+    consent.searchParams.set("redirect_uri", `${issuer}${OAUTH_CALLBACK}`);
+    consent.searchParams.set("state", result.internalState);
+    consent.searchParams.set("client_host", new URL(sp.get("redirect_uri")!).hostname);
+    const name = result.client.client_name;
+    if (name) consent.searchParams.set("client_name", [...name].slice(0, 60).join(""));
     const c = pendingCookie(issuer, result.internalState);
-    res.writeHead(302, { location: loginUrl, "set-cookie": `${c.name}=1; Max-Age=600${c.attrs}` });
+    res.writeHead(302, { location: consent.toString(), "set-cookie": `${c.name}=1; Max-Age=600${c.attrs}` });
     res.end();
     return true;
   }
 
   // ---- Callback: SPA sent back token (jwt) + wsid + state ----
-  if (req.method === "GET" && path === OAUTH_CALLBACK) {
-    const sp = new URL(req.url ?? "/", "http://x").searchParams;
+  // GET ?token=&wsid=&state= (kept for old consent pages), or POST of the same fields from
+  // FRAGMENT_HTML, served for a GET that carries no token.
+  if (path === OAUTH_CALLBACK && (req.method === "GET" || req.method === "POST")) {
+    const sp = req.method === "POST" ? new URLSearchParams(await readRawBody(req)) : new URL(req.url ?? "/", "http://x").searchParams;
+    if (req.method === "GET" && !sp.get("token") && !sp.get("jwt")) {
+      res.writeHead(200, {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": "no-store",
+        "referrer-policy": "no-referrer",
+        "content-security-policy": FRAGMENT_CSP,
+      });
+      res.end(FRAGMENT_HTML);
+      return true;
+    }
     // Accept both 'token' and 'jwt' from the SPA (login.ts uses both aliases).
     const jwt = sp.get("token") || sp.get("jwt");
     const wsid = sp.get("wsid") || sp.get("session_id") || "";
@@ -445,6 +469,11 @@ export async function startHttpServer(port: number): Promise<void> {
       rpcError(res, 404, "Session not found (expired or server restarted) — send a new initialize request.");
       return;
     }
+    if (session) {
+      session.seen = Date.now();
+      sessions.delete(sidHeader!);
+      sessions.set(sidHeader!, session);
+    }
 
     // An open session picks up a renewed credential in place (no re-initialize needed).
     if (session && jwt && jwt !== session.api.token && !(await isDeadJwt(jwt))) {
@@ -464,11 +493,6 @@ export async function startHttpServer(port: number): Promise<void> {
       const why = dead ? "WebCake session expired — reconnect (Connect) to renew it." : "Authentication required — connect via OAuth.";
       res.end(JSON.stringify({ error: "invalid_token", error_description: why }));
       return;
-    }
-    if (session) {
-      session.seen = Date.now();
-      sessions.delete(sidHeader!);
-      sessions.set(sidHeader!, session);
     }
 
     try {
