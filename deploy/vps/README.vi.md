@@ -53,6 +53,7 @@ Runner chỉ kết nối **ra ngoài** tới GitHub — VPS không cần IP publ
 | Variable | `HOST_PORT` | (tuỳ chọn) mặc định `8788` (landing dùng 8787) |
 | Variable | `WEBCAKE_ENV` | (tuỳ chọn) `prod` / `staging` |
 | Secret | `PG_PASSWORD` | `openssl rand -hex 16` — **đặt 1 lần, đừng đổi** (Postgres chỉ nhận mật khẩu lúc khởi tạo volume) |
+| Secret | `WEBCAKE_TOKEN_KEY` | `openssl rand -base64 32` — mã hoá jwt/wsid WebCake lưu trong Postgres/Redis (AES-256-GCM). **Đặt 1 lần, đừng đổi**: đổi key thì login đã lưu không đọc được, người dùng phải Connect lại. Không đặt = lưu plaintext, log có cảnh báo. |
 | Secret | `PEXELS_API_KEY` | (tuỳ chọn) |
 
 Workflow dùng environment `production` — GitHub tự tạo ở lần chạy đầu (có thể bật *Required reviewers* để duyệt tay trước mỗi deploy).
@@ -67,7 +68,7 @@ Workflow dùng environment `production` — GitHub tự tạo ở lần chạy �
 ```bash
 git clone https://github.com/vuluu2k/webcake-storefront-mcp.git /opt/webcake-storefront-mcp
 cd /opt/webcake-storefront-mcp/deploy/vps
-make env && nano .env                  # tạo .env với PG_PASSWORD ngẫu nhiên; sửa BIND_IP
+make env && nano .env                  # tạo .env với PG_PASSWORD + WEBCAKE_TOKEN_KEY ngẫu nhiên; sửa BIND_IP
 make deploy                            # build + chạy + health check
 ```
 

@@ -19,6 +19,7 @@
  * (`jwt text NOT NULL` and `wsid text`) instead of a single `ljwt` column.
  */
 import { createRequire } from "node:module";
+import { ENC_PREFIX, seal, tokenKey } from "../auth/token-crypto.js";
 
 const require = createRequire(import.meta.url);
 
@@ -86,7 +87,19 @@ export function ensureOAuthSchema(pool: PgPool): Promise<boolean> {
   if (schemaReady) return schemaReady;
   schemaReady = (async () => {
     try {
-      await pool.query(`
+      await pool.query(OAUTH_TABLES_SQL);
+      await migrateOAuthAtRest(pool, tokenKey());
+      return true;
+    } catch (e: unknown) {
+      console.error("[pg] OAuth schema init failed, using in-memory:", (e as Error)?.message ?? e);
+      return false;
+    }
+  })();
+  return schemaReady;
+}
+
+/** The original (pre at-rest) tables; migrateOAuthAtRest brings them up to date. */
+export const OAUTH_TABLES_SQL = `
         CREATE TABLE IF NOT EXISTS oauth_clients (
           client_id     text PRIMARY KEY,
           client_name   text,
@@ -127,12 +140,53 @@ export function ensureOAuthSchema(pool: PgPool): Promise<boolean> {
           scope      text,
           expires_at bigint NOT NULL
         );
-      `);
-      return true;
-    } catch (e: unknown) {
-      console.error("[pg] OAuth schema init failed, using in-memory:", (e as Error)?.message ?? e);
-      return false;
+      `;
+
+const PG_SHA256 = (col: string) => `encode(sha256(convert_to(${col},'UTF8')),'hex')`;
+
+/**
+ * Idempotent at-rest migration, run on every start. Raw tokens are 43-char base64url, never
+ * 64 hex, so a key that isn't 64 hex is a legacy raw token and is rewritten to its sha256 —
+ * the value the code now looks up, so existing access/refresh tokens keep working.
+ * jwt_hash is filled from the plaintext jwt BEFORE that jwt gets encrypted (revokeJwt needs it).
+ */
+export const OAUTH_AT_REST_SQL = `
+  ALTER TABLE oauth_access_tokens ADD COLUMN IF NOT EXISTS jwt_hash text;
+  ALTER TABLE oauth_refresh_tokens ADD COLUMN IF NOT EXISTS jwt_hash text;
+  UPDATE oauth_access_tokens SET jwt_hash = ${PG_SHA256("jwt")} WHERE jwt_hash IS NULL AND jwt NOT LIKE '${ENC_PREFIX}%';
+  UPDATE oauth_refresh_tokens SET jwt_hash = ${PG_SHA256("jwt")} WHERE jwt_hash IS NULL AND jwt NOT LIKE '${ENC_PREFIX}%';
+  UPDATE oauth_codes SET code = ${PG_SHA256("code")} WHERE code !~ '^[0-9a-f]{64}$';
+  UPDATE oauth_access_tokens SET token = ${PG_SHA256("token")} WHERE token !~ '^[0-9a-f]{64}$';
+  UPDATE oauth_refresh_tokens SET token = ${PG_SHA256("token")} WHERE token !~ '^[0-9a-f]{64}$';
+`;
+
+const SEALED_TABLES = [
+  ["oauth_codes", "code"],
+  ["oauth_access_tokens", "token"],
+  ["oauth_refresh_tokens", "token"],
+] as const;
+
+export async function migrateOAuthAtRest(pool: Pick<PgPool, "query">, key: Buffer | null): Promise<void> {
+  await pool.query(OAUTH_AT_REST_SQL);
+  if (!key) return; // no key yet: rows stay plaintext until a start with WEBCAKE_TOKEN_KEY set
+  const plain = (col: string) => `(${col} <> '' AND ${col} NOT LIKE '${ENC_PREFIX}%')`;
+  for (const [table, pk] of SEALED_TABLES) {
+    for (;;) {
+      const { rows } = await pool.query(
+        `SELECT ${pk} AS k, jwt, wsid FROM ${table} WHERE ${plain("jwt")} OR ${plain("wsid")} LIMIT 500`
+      );
+      if (rows.length === 0) break;
+      // seal() skips values already sealed, so a half-sealed row only gets its plaintext half encrypted.
+      await pool.query(
+        `UPDATE ${table} t SET jwt = v.jwt, wsid = v.wsid
+         FROM unnest($1::text[], $2::text[], $3::text[]) AS v(k, jwt, wsid) WHERE t.${pk} = v.k`,
+        [
+          rows.map((r) => r.k),
+          rows.map((r) => seal(r.jwt as string, key)),
+          rows.map((r) => (r.wsid == null ? null : seal(r.wsid as string, key))),
+        ]
+      );
+      if (rows.length < 500) break;
     }
-  })();
-  return schemaReady;
+  }
 }

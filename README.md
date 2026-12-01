@@ -169,6 +169,10 @@ Override a preset with `WEBCAKE_API_URL` / `WEBCAKE_APP_URL`. Optional, configur
 `PEXELS_API_KEY` (search_images). Token / session / site can also be set
 in chat via `update_auth` and `switch_site` — saved to a local config file at `~/.webcake-storefront-mcp/`.
 
+`serve` with Postgres/Redis: set `WEBCAKE_TOKEN_KEY` (`openssl rand -base64 32`) to encrypt the stored WebCake
+jwt/wsid (AES-256-GCM); OAuth tokens are only stored as SHA-256 hashes. Without it they stay plaintext and
+the server logs a warning at startup.
+
 <details>
 <summary><b>How to get your token + session</b></summary>
 

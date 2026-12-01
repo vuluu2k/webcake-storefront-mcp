@@ -18,6 +18,10 @@
  * source of truth; a Redis miss just falls through to Postgres. On Redis
  * absence / error the lookup goes directly to the store.
  *
+ * AT REST (token-crypto.ts): codes and access/refresh tokens are stored and looked up by
+ * sha256hex(token) — every store/Redis call below receives the hash, never the token — and
+ * Postgres/Redis hold jwt/wsid AES-256-GCM sealed under WEBCAKE_TOKEN_KEY.
+ *
  * All exported state functions are async — callers (src/http.ts) already await them.
  * All exported function names and signatures are IDENTICAL to the previous version
  * so http.ts requires no changes.
@@ -26,6 +30,7 @@ import { jwtExpired } from "../api.js";
 import { randomBytes, createHash } from "node:crypto";
 import { getPg, ensureOAuthSchema, type PgPool } from "../persistence/postgres.js";
 import { getRedis, type RedisLike } from "../persistence/redis.js";
+import { seal, sha256hex, unseal } from "./token-crypto.js";
 
 // ---- TTLs (override via env where useful) ----------------------------------
 const TEN_MIN = 10 * 60 * 1000;
@@ -101,7 +106,7 @@ interface OAuthStore {
   takeRefresh(t: string): Promise<RefreshToken | undefined>; // get + delete (rotated)
 
   revoke(t: string): Promise<void>; // best-effort: drop an access AND/OR refresh token
-  revokeJwt(jwt: string): Promise<string[]>; // drop every token wrapping this JWT; returns the access tokens dropped
+  revokeJwt(jwt: string): Promise<string[]>; // drop every token wrapping this JWT; returns the access-token hashes dropped
 }
 
 // ---- In-memory store (default; no DATABASE_URL) ----------------------------
@@ -215,7 +220,7 @@ class PgStore implements OAuthStore {
     await this.pool.query(
       `INSERT INTO oauth_codes (code, client_id, redirect_uri, code_challenge, scope, jwt, wsid, expires_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [code, c.client_id, c.redirect_uri, c.code_challenge, c.scope ?? null, c.cred.jwt, c.cred.wsid, c.expiresAt]
+      [code, c.client_id, c.redirect_uri, c.code_challenge, c.scope ?? null, seal(c.cred.jwt), seal(c.cred.wsid), c.expiresAt]
     );
   }
   async takeCode(code: string) {
@@ -231,14 +236,14 @@ class PgStore implements OAuthStore {
       redirect_uri: r.redirect_uri as string,
       code_challenge: r.code_challenge as string,
       scope: (r.scope as string | null) ?? undefined,
-      cred: { jwt: r.jwt as string, wsid: (r.wsid as string | null) ?? "" },
+      cred: { jwt: unseal(r.jwt as string), wsid: unseal(r.wsid as string | null) },
       expiresAt: Number(r.expires_at),
     } as AuthCode;
   }
   async putAccess(t: string, a: AccessToken) {
     await this.pool.query(
-      `INSERT INTO oauth_access_tokens (token, jwt, wsid, scope, expires_at) VALUES ($1,$2,$3,$4,$5)`,
-      [t, a.cred.jwt, a.cred.wsid, a.scope ?? null, a.expiresAt]
+      `INSERT INTO oauth_access_tokens (token, jwt, wsid, jwt_hash, scope, expires_at) VALUES ($1,$2,$3,$4,$5,$6)`,
+      [t, seal(a.cred.jwt), seal(a.cred.wsid), sha256hex(a.cred.jwt), a.scope ?? null, a.expiresAt]
     );
   }
   async getAccess(t: string) {
@@ -253,15 +258,15 @@ class PgStore implements OAuthStore {
       return undefined;
     }
     return {
-      cred: { jwt: r.jwt as string, wsid: (r.wsid as string | null) ?? "" },
+      cred: { jwt: unseal(r.jwt as string), wsid: unseal(r.wsid as string | null) },
       scope: (r.scope as string | null) ?? undefined,
       expiresAt: Number(r.expires_at),
     } as AccessToken;
   }
   async putRefresh(t: string, r: RefreshToken) {
     await this.pool.query(
-      `INSERT INTO oauth_refresh_tokens (token, jwt, wsid, client_id, scope, expires_at) VALUES ($1,$2,$3,$4,$5,$6)`,
-      [t, r.cred.jwt, r.cred.wsid, r.client_id, r.scope ?? null, r.expiresAt]
+      `INSERT INTO oauth_refresh_tokens (token, jwt, wsid, jwt_hash, client_id, scope, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+      [t, seal(r.cred.jwt), seal(r.cred.wsid), sha256hex(r.cred.jwt), r.client_id, r.scope ?? null, r.expiresAt]
     );
   }
   async takeRefresh(t: string) {
@@ -273,7 +278,7 @@ class PgStore implements OAuthStore {
     const r = rows[0];
     if (!r || Number(r.expires_at) < now()) return undefined;
     return {
-      cred: { jwt: r.jwt as string, wsid: (r.wsid as string | null) ?? "" },
+      cred: { jwt: unseal(r.jwt as string), wsid: unseal(r.wsid as string | null) },
       client_id: r.client_id as string,
       scope: (r.scope as string | null) ?? undefined,
       expiresAt: Number(r.expires_at),
@@ -283,10 +288,12 @@ class PgStore implements OAuthStore {
     await this.pool.query(`DELETE FROM oauth_access_tokens WHERE token=$1`, [t]);
     await this.pool.query(`DELETE FROM oauth_refresh_tokens WHERE token=$1`, [t]);
   }
-  // ponytail: no index on jwt — a seq scan, but this only runs when a JWT dies.
+  // jwt is sealed with a random IV, so it is matched by jwt_hash.
+  // ponytail: no index on jwt_hash — a seq scan, but this only runs when a JWT dies.
   async revokeJwt(jwt: string) {
-    const { rows } = await this.pool.query(`DELETE FROM oauth_access_tokens WHERE jwt=$1 RETURNING token`, [jwt]);
-    await this.pool.query(`DELETE FROM oauth_refresh_tokens WHERE jwt=$1`, [jwt]);
+    const h = sha256hex(jwt);
+    const { rows } = await this.pool.query(`DELETE FROM oauth_access_tokens WHERE jwt_hash=$1 RETURNING token`, [h]);
+    await this.pool.query(`DELETE FROM oauth_refresh_tokens WHERE jwt_hash=$1`, [h]);
     return rows.map((r) => r.token as string);
   }
 }
@@ -295,8 +302,8 @@ class PgStore implements OAuthStore {
 const memoryStore = new MemoryStore();
 let storePromise: Promise<OAuthStore> | undefined;
 
-/** Resolve the active store ONCE: Postgres if configured + schema ready, else memory. */
-function getStore(): Promise<OAuthStore> {
+/** Resolve the active store ONCE: Postgres if configured + schema ready (incl. the at-rest migration), else memory. */
+export function getStore(): Promise<OAuthStore> {
   if (storePromise) return storePromise;
   storePromise = (async () => {
     const pool = getPg();
@@ -310,28 +317,28 @@ function getStore(): Promise<OAuthStore> {
 }
 
 // ---- Redis cache helpers (access-token only) --------------------------------
-/** Write {jwt,wsid} to Redis with the access-token TTL. Fire-and-forget. */
-function redisCachePut(redis: RedisLike, tok: string, cred: StorefrontCred): void {
-  const val = JSON.stringify(cred);
-  redis.set(REDIS_TOKEN_PREFIX + tok, val, "PX", REDIS_TOKEN_TTL_MS).catch((e: unknown) => {
+/** Write sealed {jwt,wsid} to Redis under the token HASH with the access-token TTL. Fire-and-forget. */
+function redisCachePut(redis: RedisLike, hash: string, cred: StorefrontCred): void {
+  const val = seal(JSON.stringify(cred));
+  redis.set(REDIS_TOKEN_PREFIX + hash, val, "PX", REDIS_TOKEN_TTL_MS).catch((e: unknown) => {
     console.error("[redis] cache put error:", (e as Error)?.message ?? e);
   });
 }
 
 /** Read {jwt,wsid} from Redis. Returns null on miss or error. */
-async function redisCacheGet(redis: RedisLike, tok: string): Promise<StorefrontCred | null> {
+async function redisCacheGet(redis: RedisLike, hash: string): Promise<StorefrontCred | null> {
   try {
-    const raw = await redis.get(REDIS_TOKEN_PREFIX + tok);
+    const raw = await redis.get(REDIS_TOKEN_PREFIX + hash);
     if (!raw) return null;
-    return JSON.parse(raw) as StorefrontCred;
+    return JSON.parse(unseal(raw)) as StorefrontCred;
   } catch {
     return null;
   }
 }
 
 /** Evict an access-token key from Redis. Fire-and-forget. */
-function redisCacheDel(redis: RedisLike, tok: string): void {
-  redis.del(REDIS_TOKEN_PREFIX + tok).catch((e: unknown) => {
+function redisCacheDel(redis: RedisLike, hash: string): void {
+  redis.del(REDIS_TOKEN_PREFIX + hash).catch((e: unknown) => {
     console.error("[redis] cache del error:", (e as Error)?.message ?? e);
   });
 }
@@ -480,7 +487,7 @@ export async function completeAuthorize(
     return { ok: false, error: "access_denied", error_description: "WebCake session (wsid) missing — log in to WebCake again, then Connect." };
   }
   const code = token(32);
-  await store.putCode(code, {
+  await store.putCode(sha256hex(code), {
     client_id: p.client_id,
     redirect_uri: p.redirect_uri,
     code_challenge: p.code_challenge,
@@ -502,7 +509,7 @@ const DEAD_PREFIX = "wc:sf:deadjwt:";
 const DEAD_MAX_TTL = 30 * 24 * 60 * 60 * 1000;
 const deadLocal = new Map<string, number>(); // hash → expiresAt (ms)
 
-const jwtHash = (jwt: string) => createHash("sha256").update(jwt).digest("hex");
+const jwtHash = sha256hex;
 
 export function jwtHasSession(jwt: string): boolean {
   try {
@@ -588,18 +595,19 @@ async function issueTokens(
 ): Promise<TokenSuccess> {
   const access = token(32);
   const refresh = token(32);
-  await store.putAccess(access, { cred, scope, expiresAt: now() + ACCESS_TTL });
-  await store.putRefresh(refresh, { cred, client_id, scope, expiresAt: now() + REFRESH_TTL });
+  const accessHash = sha256hex(access);
+  await store.putAccess(accessHash, { cred, scope, expiresAt: now() + ACCESS_TTL });
+  await store.putRefresh(sha256hex(refresh), { cred, client_id, scope, expiresAt: now() + REFRESH_TTL });
   // Warm the Redis cache immediately after issuing so the first /mcp request is a cache hit.
   const redis = getRedis();
-  if (redis) redisCachePut(redis, access, cred);
+  if (redis) redisCachePut(redis, accessHash, cred);
   return { access_token: access, token_type: "Bearer", expires_in: Math.floor(ACCESS_TTL / 1000), refresh_token: refresh, scope };
 }
 
 export async function exchangeToken(p: TokenParams): Promise<TokenResult> {
   const store = await getStore();
   if (p.grant_type === "authorization_code") {
-    const c = p.code ? await store.takeCode(p.code) : undefined;
+    const c = p.code ? await store.takeCode(sha256hex(p.code)) : undefined;
     if (!c) {
       return { ok: false, status: 400, error: "invalid_grant", error_description: "Unknown or expired authorization code." };
     }
@@ -615,7 +623,7 @@ export async function exchangeToken(p: TokenParams): Promise<TokenResult> {
     return { ok: true, body: await issueTokens(store, c.cred, c.client_id, c.scope) };
   }
   if (p.grant_type === "refresh_token") {
-    const r = p.refresh_token ? await store.takeRefresh(p.refresh_token) : undefined;
+    const r = p.refresh_token ? await store.takeRefresh(sha256hex(p.refresh_token)) : undefined;
     if (!r) {
       return { ok: false, status: 400, error: "invalid_grant", error_description: "Unknown or expired refresh token." };
     }
@@ -641,30 +649,32 @@ export async function exchangeToken(p: TokenParams): Promise<TokenResult> {
  */
 export async function resolveAccessToken(accessToken: string | undefined | null): Promise<StorefrontCred | undefined> {
   if (!accessToken) return undefined;
+  const hash = sha256hex(accessToken);
 
   // 1. Try Redis cache first.
   const redis = getRedis();
   if (redis) {
-    const cached = await redisCacheGet(redis, accessToken);
+    const cached = await redisCacheGet(redis, hash);
     if (cached) return isDeadLocally(cached.jwt) ? undefined : cached;
   }
 
   // 2. Fall through to the store (Postgres or memory).
-  const a = await (await getStore()).getAccess(accessToken);
+  const a = await (await getStore()).getAccess(hash);
   if (!a || isDeadLocally(a.cred.jwt)) return undefined;
 
   // Backfill the Redis cache for next time.
-  if (redis) redisCachePut(redis, accessToken, a.cred);
+  if (redis) redisCachePut(redis, hash, a.cred);
   return a.cred;
 }
 
 /** Revoke an access or refresh token (best-effort; for /revoke). */
 export async function revokeToken(t: string | undefined | null): Promise<void> {
   if (!t) return;
+  const hash = sha256hex(t);
   // Evict from Redis cache before hitting the store so the slot is gone immediately.
   const redis = getRedis();
-  if (redis) redisCacheDel(redis, t);
-  await (await getStore()).revoke(t);
+  if (redis) redisCacheDel(redis, hash);
+  await (await getStore()).revoke(hash);
 }
 
 // ---- Metadata documents (RFC 8414 / RFC 9728) ------------------------------

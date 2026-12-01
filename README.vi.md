@@ -167,6 +167,10 @@ Override bằng `WEBCAKE_API_URL` / `WEBCAKE_APP_URL`. Tuỳ chọn, đặt phí
 `PEXELS_API_KEY` (search_images). Token / session / site cũng có thể đặt
 trong chat bằng `update_auth` và `switch_site` — lưu vào file cấu hình tại `~/.webcake-storefront-mcp/`.
 
+`serve` dùng Postgres/Redis: đặt `WEBCAKE_TOKEN_KEY` (`openssl rand -base64 32`) để mã hoá jwt/wsid WebCake
+được lưu (AES-256-GCM); OAuth token chỉ lưu dạng hash SHA-256. Không đặt thì vẫn lưu plaintext và server log
+cảnh báo lúc khởi động.
+
 <details>
 <summary><b>Cách lấy token + session</b></summary>
 

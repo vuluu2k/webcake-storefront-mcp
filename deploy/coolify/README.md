@@ -48,8 +48,14 @@ You only need to add extras like:
 ```
 WEBCAKE_API_URL=https://api.storecake.io
 WEBCAKE_APP_URL=https://builder.storecake.io
+WEBCAKE_TOKEN_KEY=...             # openssl rand -base64 32 - encrypts stored WebCake jwt/wsid
 PEXELS_API_KEY=...                # optional: image search
 ```
+
+`WEBCAKE_TOKEN_KEY` encrypts the WebCake credential stored with each OAuth token (AES-256-GCM);
+OAuth tokens themselves are only stored as SHA-256 hashes. Set it once and keep it: a new key
+makes stored logins unreadable, so users must Connect again. Without it the server stores the
+credential in plaintext and logs a warning at startup.
 
 See `.env.example` for the full list.
 
