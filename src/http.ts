@@ -17,6 +17,7 @@ import { accountOf, loadPrefs, savePref } from "./persistence/prefs.js";
 import { makeApi, resolveEnv, ENVIRONMENTS, DEFAULT_ENV } from "./config.js";
 import { landingHtml, faviconSvg, ogImageSvg, normalizeLang, ICON_PNG } from "./web-guide.js";
 import { privacyHtml, termsHtml } from "./legal.js";
+import { enableSsrfGuard } from "./ssrf.js";
 import {
   registerClient,
   startAuthorize,
@@ -323,6 +324,7 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
 }
 
 export async function startHttpServer(port: number): Promise<void> {
+  enableSsrfGuard(); // hosted: caller-supplied URLs may only reach public addresses
   type Session = { transport: StreamableHTTPServerTransport; api: WebcakeCmsApi; scope: ConfigScope };
   const sessions = new Map<string, Session>();
 

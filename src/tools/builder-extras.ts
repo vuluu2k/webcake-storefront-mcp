@@ -16,6 +16,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pagesMeta } from "./page-read.js";
+import { fetchPublic } from "../ssrf.js";
 
 /** Checks the SAVED site before publish_site sends it: anything here that is an error either makes
  *  /publish fail (500) or ships a broken storefront, so it blocks the publish. */
@@ -100,7 +101,7 @@ export async function checkLive(url: string, tries = 3, waitMs = 5000) {
     problems = [];
     unverified = undefined;
     try {
-      const r = await fetch(`${url}${url.includes("?") ? "&" : "?"}_mcp=${Date.now()}`, { signal: AbortSignal.timeout(15000) });
+      const r = await fetchPublic(`${url}${url.includes("?") ? "&" : "?"}_mcp=${Date.now()}`, { signal: AbortSignal.timeout(15000) });
       const html = await r.text();
       // A WAF block or fresh-domain DNS lag says nothing about the publish: unverified, not failed.
       if (!r.ok) unverified = `HTTP ${r.status}`;
@@ -146,8 +147,7 @@ async function readLocalImage(s: string): Promise<{ buf: Buffer; contentType: st
 /** Fetch a URL into a Buffer with a size cap. Sent like a browser loading the picture from the page
  *  that shows it (image CDNs refuse hotlinks / bots, or answer with a format we can't convert). */
 async function fetchBuffer(url: string, referer?: string, maxBytes = 15 * 1024 * 1024) {
-  const res = await fetch(url, {
-    redirect: "follow",
+  const res = await fetchPublic(url, {
     signal: AbortSignal.timeout(30000),
     headers: {
       "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -523,7 +523,7 @@ RENDER_SCREENSHOT_BASE to avoid that).`,
     },
     ({ url }) =>
       handle(async () => {
-        const res = await fetch(url, { redirect: "follow", headers: { "User-Agent": "webcake-storefront-mcp" } });
+        const res = await fetchPublic(url, { headers: { "User-Agent": "webcake-storefront-mcp" } });
         if (!res.ok) return { error: `Fetch failed (${res.status}).` };
         const html = await res.text();
         const blueprint: any = blueprintFromHtml(html);
