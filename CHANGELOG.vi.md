@@ -5,6 +5,24 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.15.2] - 2026-12-01
+
+### Fixed
+- `ingest_url`, `upload_images`, `read_image`/`read_images`, `clone_page`, và lượt kiểm trang live của `publish_site` nay từ chối một URL phân giải ra địa chỉ loopback, private, link-local, CGNAT, 0.0.0.0/8, unique-local hoặc multicast, kể cả địa chỉ IPv4 nhúng trong một địa chỉ IPv6, kiểm lại ở từng bước redirect (tối đa 5 bước); việc chặn này chỉ áp dụng cho một instance `serve` chạy hosted (không áp dụng khi `WEBCAKE_ENV=local`), nên stdio vẫn dùng được URL localhost như trước.
+- Lượt capture bằng trình duyệt của `clone_page` (`serve`) nay cũng chặn popup, kết nối WebSocket và service worker chạm tới địa chỉ nội bộ theo cách tương tự, và chạy Chrome với chế độ chống lộ IP qua WebRTC, bịt thêm đường SSRF ngoài lượt fetch trang chính.
+- `read_cached_result` và `list_cached_results` nay chỉ trả về các entry cache do chính phiên của người gọi tạo ra, và id cache (`cache-<uuid>` / `clone-<uuid>`) nay là ngẫu nhiên thay vì tăng dần, nên một phiên không còn đọc được kết quả `clone_page` đã cache hoặc kết quả cache khác của một phiên khác.
+- Cache 30 giây đứng sau `list_global_sources`/`get_global_source` và các lượt tra global-sections nay được gắn theo cả phiên và site, nên một request gửi ngay sau khi một phiên khác vừa switch_site không còn nhận nhầm global sections/sources của site người khác.
+- `start_page_draft`, `add_draft_section`, `get_page_draft`, `list_page_drafts`, `commit_page_draft` và `clear_page_draft` nay kiểm draft có thuộc đúng site hiện tại của phiên trước khi dùng, báo lỗi rõ "belongs to another site — switch_site back to it" thay cho lỗi draft-expired chung, và xác nhận lại quyền truy cập site đó của phiên thay vì tin vào site id do caller khai báo.
+- Luồng đăng nhập OAuth từ xa nay cũng nhận được token/session id của WebCake qua `#fragment` của URL (chuyển tiếp bằng một POST cùng origin) thay vì chỉ qua query string, nên chúng không còn xuất hiện trong access log của server hay header `Referer` của request kế tiếp; trang consent nay cũng hiện tên/host của client đang kết nối, và lượt refresh token nay kiểm token được cấp đúng cho `client_id` đang yêu cầu.
+- Cookie đăng nhập đang chờ của `/authorize` nay được `/oauth/callback` yêu cầu ngay cả khi request không mang `state`, bịt lỗ hổng gắn đăng nhập cho một link callback bị tước mất `state`.
+- Luồng callback loopback của lệnh `login` (CLI) nay từ chối cả request không có `state`, không chỉ request có `state` sai.
+- File config cục bộ tại `~/.webcake-storefront-mcp/` nay được tạo với quyền chỉ chủ máy đọc được (thư mục `0700`, file `0600`) thay vì theo umask mặc định.
+- Server từ xa nay từ chối body của `/mcp` vượt 20 MB và body của OAuth vượt 64 KB bằng mã `413` thay vì đọc hết vào bộ nhớ không giới hạn.
+- Server từ xa nay đóng một phiên đã rảnh quá 30 phút và giới hạn số phiên đang sống ở mức 1000 phiên tổng cộng / 20 phiên mỗi credential, đóng phiên rảnh lâu nhất trước, nên một client không còn chiếm hết chỗ của những phiên khác.
+- Một phiên MCP từ xa đang mở nay không còn nhận token gia hạn của một account WebCake khác; phiên sẽ trả về `404` để caller tự initialize lại, thay vì tiếp tục chạy dưới site/draft của account khác.
+- Một token bị backend từ chối lúc `initialize` nay nhận `401` và không mở phiên nào, nên một JWT giả không còn lấp được bảng phiên hay đẩy một phiên thật ra ngoài; timeout hoặc `5xx` của backend vẫn cho request đi qua như trước.
+- Access log nginx của bản deploy hosted nay không còn ghi query string, nên JWT gửi qua `/mcp?token=…` hay `/oauth/callback?token=…` không còn bị lưu lại trên đĩa.
+
 ## [2.15.1] - 2026-12-01
 
 ### Changed

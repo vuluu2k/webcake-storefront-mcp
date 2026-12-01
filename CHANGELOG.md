@@ -5,6 +5,24 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.15.2] - 2026-12-01
+
+### Fixed
+- `ingest_url`, `upload_images`, `read_image`/`read_images`, `clone_page`, and `publish_site`'s live-check now refuse a URL that resolves to a loopback, private, link-local, CGNAT, 0.0.0.0/8, unique-local, or multicast address, including an IPv4 address embedded in an IPv6 one, checking every redirect hop (up to 5); this guard only applies to a hosted `serve` instance (not `WEBCAKE_ENV=local`), so stdio keeps working with localhost URLs.
+- `clone_page`'s browser capture (`serve`) now blocks popups, WebSocket connections, and service workers from reaching internal addresses the same way, and launches Chrome with WebRTC IP-leak protection, closing SSRF paths outside the main page fetch.
+- `read_cached_result` and `list_cached_results` now only return cache entries created by the caller's own session, and cache ids (`cache-<uuid>` / `clone-<uuid>`) are now random instead of sequential, so one session can no longer read another session's cached `clone_page` output or other cached result.
+- The 30-second cache behind `list_global_sources`/`get_global_source` and the global-sections lookups is now scoped per session and site, so a request made just after another session switched sites no longer gets served that other site's global sections/sources.
+- `start_page_draft`, `add_draft_section`, `get_page_draft`, `list_page_drafts`, `commit_page_draft`, and `clear_page_draft` now verify the draft belongs to the session's current site before using it, reporting "belongs to another site — switch_site back to it" instead of the generic draft-expired error, and reconfirm the session's access to that site rather than trusting a caller-declared site id.
+- The remote OAuth login flow now also accepts the WebCake token/session id via the URL `#fragment` (relayed through a same-origin POST) instead of only the query string, so they no longer appear in server access logs or in the `Referer` header of the next request; the consent screen now also shows the name/host of the client being connected, and a refresh-token grant now checks the token was issued to the requesting `client_id`.
+- `/authorize`'s pending-login cookie is now required by `/oauth/callback` even when the request carries no `state` value, closing a login-binding gap for a callback link with `state` stripped.
+- The local `login` command's loopback callback now rejects a request with no `state` at all, not just one with a mismatched `state`.
+- The local config file at `~/.webcake-storefront-mcp/` is now created with owner-only permissions (`0700` directory, `0600` file) instead of the default umask.
+- The remote server now rejects an `/mcp` request body over 20 MB and an OAuth request body over 64 KB with `413` instead of buffering it without limit.
+- The remote server now closes a session that has been idle for more than 30 minutes and caps live sessions at 1000 total and 20 per credential, evicting the oldest idle session first so one client can no longer crowd out every other session.
+- An open remote MCP session no longer picks up a renewed token for a different WebCake account; it now returns `404` so the caller re-initializes instead of continuing to run under the other account's site/draft state.
+- A token the backend rejects at `initialize` now gets `401` without opening a session, so a forged JWT can no longer fill the session table or evict a real session; a backend timeout or `5xx` still lets the request through as before.
+- The hosted deployment's nginx access log no longer records the query string, so a JWT passed via `/mcp?token=…` or `/oauth/callback?token=…` is no longer written to disk.
+
 ## [2.15.1] - 2026-12-01
 
 ### Changed
