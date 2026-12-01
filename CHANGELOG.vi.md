@@ -5,6 +5,12 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.15.3] - 2026-12-01
+
+### Fixed
+- Code OAuth, access token và refresh token nay chỉ được lưu và tra theo giá trị hash SHA-256, nên một bản dump database hay danh sách key Redis bị lộ không còn dùng lại được làm Bearer credential; `jwt`/`wsid` WebCake đứng sau chúng trong các row Postgres và value cache Redis nay được mã hoá AES-256-GCM dưới biến môi trường mới `WEBCAKE_TOKEN_KEY`, `revokeJwt` nay khớp theo cột `jwt_hash` riêng, và một lượt migration chạy một lần lúc khởi động sẽ mã hoá các row plaintext cũ ngay tại chỗ mà không bắt người dùng phải Connect lại; không đặt `WEBCAKE_TOKEN_KEY` thì token vẫn lưu plaintext kèm cảnh báo lúc khởi động, còn đặt sai định dạng thì `serve` sẽ dừng ngay khi khởi động.
+- Lượt capture bằng Chrome cục bộ của `clone_page` nay khởi chạy với sandbox của Chrome được bật thay vì để Playwright tự thêm `--no-sandbox` theo mặc định, bịt đường thoát từ một trang nguồn độc hại; `CHROMIUM_NO_SANDBOX=1` là lối thoát có ghi log cho những host không khởi động được sandbox.
+
 ## [2.15.2] - 2026-12-01
 
 ### Fixed

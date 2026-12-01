@@ -5,6 +5,12 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.15.3] - 2026-12-01
+
+### Fixed
+- OAuth codes, access tokens, and refresh tokens are now stored and looked up only by their SHA-256 hash, so a leaked database dump or Redis key listing can no longer be replayed as a Bearer credential; the underlying WebCake `jwt`/`wsid` held in Postgres rows and Redis cache values is now AES-256-GCM sealed under a new `WEBCAKE_TOKEN_KEY` env var, with `revokeJwt` matching on a separate `jwt_hash` column and a one-time startup migration sealing existing plaintext rows in place without forcing users to Connect again; an unset `WEBCAKE_TOKEN_KEY` keeps tokens in plaintext with a startup warning, and a malformed one now stops `serve` from starting.
+- `clone_page`'s local Chrome capture now launches with its sandbox enabled instead of Playwright's default `--no-sandbox`, closing an escape path from a malicious source page; `CHROMIUM_NO_SANDBOX=1` is available as a logged opt-out for hosts where the sandbox cannot start.
+
 ## [2.15.2] - 2026-12-01
 
 ### Fixed
