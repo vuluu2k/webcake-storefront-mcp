@@ -4,7 +4,6 @@
 // invoke_tool keeps accepting the old names. Members are registered exactly as before (the
 // collector in registry.ts); a family only changes how they are exposed.
 import { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
 
 export interface FamilyMember {
   name: string;
@@ -73,7 +72,7 @@ const unwrap = (s: any): any => (["ZodOptional", "ZodDefault", "ZodNullable"].in
 /** Top-level type only: nested object/array schemas are re-checked per action and shown by help. */
 function shallow(s: any): any {
   const t = unwrap(s)?._def?.typeName;
-  if (t === "ZodObject" || t === "ZodRecord") return z.record(z.any());
+  if (t === "ZodObject" || t === "ZodRecord") return z.record(z.string(), z.any());
   if (t === "ZodArray") return z.array(z.any());
   if (t === "ZodString" || t === "ZodNumber" || t === "ZodBoolean" || t === "ZodEnum" || t === "ZodLiteral") return unwrap(s);
   return z.any();
@@ -123,7 +122,7 @@ export function familyTool(name: string, purpose: string, members: FamilyMember[
     const { action, help, ...rest } = args || {};
     const m = byName.get(action)!;
     if (help) {
-      const schema = zodToJsonSchema(z.object(m.shape), { $refStrategy: "none" });
+      const schema = z.toJSONSchema(z.object(m.shape), { unrepresentable: "any" });
       return { content: [{ type: "text" as const, text: JSON.stringify({ action, description: m.description, input_schema: schema }) }] };
     }
     const parsed = z.object(m.shape).strict().safeParse(rest);

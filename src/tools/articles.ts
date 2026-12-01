@@ -85,7 +85,7 @@ export const seoSchema = z
       .optional()
       .describe("Structured data markup (JSON-LD). REPLACES all existing markups; [] removes them."),
     custom_tags: z
-      .array(z.object({ type: z.enum(["meta", "link"]).default("meta"), props: z.record(z.string()) }))
+      .array(z.object({ type: z.enum(["meta", "link"]).default("meta"), props: z.record(z.string(), z.string()) }))
       .optional()
       .describe('Extra tags ("Thẻ bổ sung"), e.g. { "type": "meta", "props": { "name": "author", "content": "Togi" } }. Replaces a tag with the same name/property/rel.'),
     remove_tags: z.array(z.string()).optional().describe('Remove tags by name/property/rel, e.g. ["author", "og:url"]'),

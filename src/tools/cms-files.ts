@@ -291,7 +291,7 @@ Example: "get_Products" → function_name="Products", method="GET"`,
     {
       function_name: z.string().describe("Function name without method prefix (e.g. 'Products')"),
       method: z.enum(["GET", "POST", "PUT", "PATCH"]).default("POST").describe("HTTP method"),
-      params: z.record(z.any()).optional().describe("Parameters"),
+      params: z.record(z.string(), z.any()).optional().describe("Parameters"),
     },
     ({ function_name, method, params }) =>
       handle(() => api.runFunction(function_name, method, params))
