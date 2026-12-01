@@ -48,9 +48,10 @@ function extractList(res: any): any[] {
 
 async function fetchSections(api: WebcakeCmsApi, force = false): Promise<any[]> {
   if (!force && _cache && _cache.api === api && _cache.site === api.siteId && Date.now() - _cache.time < CACHE_TTL) return _cache.items;
+  const site = api.siteId; // before the await: a switch_site meanwhile must not relabel the result
   const res = await api.listGlobalSections();
   const items = extractList(res);
-  _cache = { items, time: Date.now(), api, site: api.siteId };
+  _cache = { items, time: Date.now(), api, site };
   return items;
 }
 

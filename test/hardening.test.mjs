@@ -77,10 +77,11 @@ test("result cache: id ngẫu nhiên, phiên khác không đọc được", asyn
 
 test("draft: chỉ đọc/sửa/xoá được draft của đúng site; site phải được backend xác nhận", async () => {
   const d = await createDraft("SITE-A", { name: "P", slug: "p" });
-  assert.equal(await getDraft(d.draft_id, "SITE-B"), null);
+  await assert.rejects(getDraft(d.draft_id, "SITE-B"), /belongs to another site — switch_site back to it/);
+  assert.equal(await getDraft("DRAFT-nope", "SITE-A"), null);
   assert.equal((await getDraft(d.draft_id, "SITE-A")).draft_id, d.draft_id);
   assert.deepEqual(await listDrafts("SITE-B"), []);
-  await delDraft(d.draft_id, "SITE-B");
+  await assert.rejects(delDraft(d.draft_id, "SITE-B"), /another site/);
   assert.ok(await getDraft(d.draft_id, "SITE-A"), "another site can't delete it");
 
   // A session claiming SITE-A (?site_id=) without access: getSiteInfo fails → every draft tool refuses.
@@ -92,9 +93,9 @@ test("draft: chỉ đọc/sửa/xoá được draft của đúng site; site ph�
     assert.match(r.content[0].text, /Cannot access site/, tool);
   }
   assert.ok(await getDraft(d.draft_id, "SITE-A"), "still there");
-  // The owner of SITE-B sees nothing of SITE-A's draft.
+  // The owner of SITE-B is told the draft is another site's (never shown its content).
   const other = toolsOf(createServer(fake("SITE-B", true), { tools: "all" }));
-  assert.match((await other.get_page_draft.handler({ draft_id: d.draft_id }, {})).content[0].text, /draft_expired/);
+  assert.match((await other.get_page_draft.handler({ draft_id: d.draft_id }, {})).content[0].text, /belongs to another site — switch_site back to it/);
   // The owner of SITE-A does.
   const owner = toolsOf(createServer(fake("SITE-A", true), { tools: "all" }));
   assert.equal(JSON.parse((await owner.get_page_draft.handler({ draft_id: d.draft_id }, {})).content[0].text).draft_id, d.draft_id);
@@ -149,4 +150,26 @@ test("global source: cache theo phiên + site, phiên/site khác không đọc �
   // the same session after switching site doesn't serve SITE-A's entry either
   owner.siteId = "SITE-C";
   assert.match(await detail(a), /not found/);
+});
+
+test("switch_site giữa chừng không làm lệch site: draft và cache global source theo site lúc bắt đầu", async () => {
+  // draftSite verifies SITE-A; the site flips to SITE-B while getSiteInfo is in flight
+  const other = await createDraft("SITE-B", { name: "B", slug: "b" });
+  const state = { siteId: "SITE-A", token: "t" };
+  const racing = new Proxy(state, {
+    get: (t, k) => (k in t ? t[k] : k === "getSiteInfo" ? async () => ((t.siteId = "SITE-B"), { data: { id: "SITE-A" } }) : async () => null),
+  });
+  const r = JSON.parse((await toolsOf(createServer(racing, { tools: "all" })).list_page_drafts.handler({}, {})).content[0].text);
+  assert.ok(!r.drafts.some((x) => x.draft_id === other.draft_id), "SITE-B was never verified");
+
+  // a global-source list fetched for SITE-A lands under SITE-A even if the site flipped meanwhile
+  const gs = { id: "GS-R", component: "popup", type: "default", source: JSON.stringify({ id: "POPUP", type: "popup" }) };
+  const st = { siteId: "SITE-A" };
+  const flip = new Proxy(st, {
+    get: (t, k) => (k in t ? t[k] : k === "getAllGlobalSources" ? async () => (t.siteId === "SITE-A" ? ((t.siteId = "SITE-B"), { data: [gs] }) : { data: [] }) : async () => ({ data: [] })),
+  });
+  const t = toolsOf(createServer(flip, { tools: "all" }));
+  // first call: fetched for SITE-A (site flips during it) — B must not be served A's entry
+  await t.get_global_source_detail.handler({ global_source_id: "GS-R" }, {});
+  assert.match((await t.get_global_source_detail.handler({ global_source_id: "GS-R" }, {})).content[0].text, /not found/);
 });

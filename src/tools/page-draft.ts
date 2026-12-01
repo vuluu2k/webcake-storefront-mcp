@@ -31,13 +31,15 @@ function parseSource(src: any): any {
 // site, the way switch_site does.
 const verifiedSite = new WeakMap<WebcakeCmsApi, string>();
 async function draftSite(api: WebcakeCmsApi): Promise<string> {
-  const key = `${api.token}\n${api.siteId}`;
+  // Captured before the await: a switch_site meanwhile must not get the old site's verdict.
+  const site = api.siteId;
+  const key = `${api.token}\n${site}`;
   if (verifiedSite.get(api) !== key) {
-    const site: any = api.siteId ? await api.getSiteInfo().catch(() => null) : null;
-    if (!site?.data) throw new Error(`Cannot access site "${api.siteId}". Pick one with list_my_sites + switch_site.`);
+    const info: any = site ? await api.getSiteInfo().catch(() => null) : null;
+    if (!info?.data) throw new Error(`Cannot access site "${site}". Pick one with list_my_sites + switch_site.`);
     verifiedSite.set(api, key);
   }
-  return api.siteId;
+  return site;
 }
 
 function newPageId(res: any): string | null {

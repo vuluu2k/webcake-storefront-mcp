@@ -115,26 +115,27 @@ export async function createDraft(siteId: string, meta: PageDraftMeta): Promise<
   return draft;
 }
 
-/** Fetch a live (non-expired) draft of `siteId`, or null if missing/expired/another site's.
+/** Fetch a live (non-expired) draft of `siteId`, or null if missing/expired. Another site's
+ *  draft throws (never returned) so the agent is told to switch back instead of re-building it.
  *  Slides the TTL on touch. */
 export async function getDraft(draftId: string, siteId: string): Promise<PageDraft | null> {
   const redis = getRedis();
+  let d: PageDraft | null | undefined;
   if (redis) {
     try {
       const raw = await redis.get(REDIS_PREFIX + draftId);
-      const d = raw ? (JSON.parse(raw) as PageDraft) : null;
-      if (!d || d.site_id !== siteId) return null;
-      await redis.pexpire(REDIS_PREFIX + draftId, TTL_MS); // slide the TTL on every touch
-      return d;
+      d = raw ? (JSON.parse(raw) as PageDraft) : null;
+      if (d?.site_id === siteId) await redis.pexpire(REDIS_PREFIX + draftId, TTL_MS); // slide the TTL on every touch
     } catch (e: any) {
       console.error("[draft-cache] redis get failed, using memory:", e?.message ?? e);
     }
   }
-  const now = Date.now();
-  sweep(now);
-  const d = store.get(draftId);
-  if (!d || d.site_id !== siteId) return null;
-  d.created = now; // slide the memory TTL on touch
+  if (d === undefined) {
+    sweep(Date.now());
+    d = store.get(draftId) ?? null;
+    if (d?.site_id === siteId) d.created = Date.now(); // slide the memory TTL on touch
+  }
+  if (d && d.site_id !== siteId) throw new Error(`Draft ${draftId} belongs to another site — switch_site back to it.`);
   return d;
 }
 
@@ -199,7 +200,7 @@ export async function listDrafts(siteId: string): Promise<PageDraftSummary[]> {
   return out;
 }
 
-/** Delete a draft of `siteId` + remove it from that site's index (another site's draft is left alone). */
+/** Delete a draft of `siteId` + remove it from that site's index (another site's draft throws, untouched). */
 export async function delDraft(draftId: string, siteId: string): Promise<void> {
   if (!(await getDraft(draftId, siteId))) return;
   const redis = getRedis();

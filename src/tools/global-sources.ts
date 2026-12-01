@@ -212,12 +212,13 @@ function cachedGs(api: WebcakeCmsApi, id: string) {
   return e && e.site === api.siteId ? e : undefined;
 }
 
-/** Feed API results into cache */
-function cacheItems(api: WebcakeCmsApi, items: any[]): void {
+/** Feed API results into cache, under the site they were fetched for (captured before the fetch:
+ *  a switch_site during it must not file them under the new site). */
+function cacheItems(api: WebcakeCmsApi, site: string, items: any[]): void {
   if (!Array.isArray(items)) return;
   const now = Date.now();
   for (const item of items) {
-    if (item?.id) gsCache(api).set(String(item.id), { gs: item, time: now, site: api.siteId });
+    if (item?.id) gsCache(api).set(String(item.id), { gs: item, time: now, site });
   }
 }
 
@@ -228,16 +229,18 @@ function invalidateGsCache(api: WebcakeCmsApi): void {
 
 /** Fetch global sources by component from API and cache results */
 async function fetchByComponent(api: WebcakeCmsApi, component: string): Promise<any[]> {
+  const site = api.siteId;
   const res = component === "cart-droppable"
     ? await api.getSourceCart()
     : await api.getGlobalSources({ component });
   const items = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : []);
-  cacheItems(api, items);
+  cacheItems(api, site, items);
   return items;
 }
 
 /** Fetch ALL global sources (general + cart) and cache */
 async function fetchAll(api: WebcakeCmsApi): Promise<any[]> {
+  const site = api.siteId;
   const [gsRes, cartRes] = await Promise.all([
     api.getAllGlobalSources().catch(() => null),
     api.getSourceCart().catch(() => null),
@@ -245,7 +248,7 @@ async function fetchAll(api: WebcakeCmsApi): Promise<any[]> {
   const gsList = Array.isArray(gsRes?.data) ? gsRes.data : (Array.isArray(gsRes) ? gsRes : []);
   const cartList = Array.isArray(cartRes?.data) ? cartRes.data : (Array.isArray(cartRes) ? cartRes : []);
   const merged = [...gsList, ...cartList];
-  cacheItems(api, merged);
+  cacheItems(api, site, merged);
   return merged;
 }
 
