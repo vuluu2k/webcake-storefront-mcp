@@ -1,0 +1,128 @@
+// Security hardening: SSRF guard, per-session result cache, draft ↔ site, login state, config file mode.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer as createHttp } from "node:http";
+import { mkdtempSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+process.env.WEBCAKE_CONFIG_DIR = join(mkdtempSync(join(tmpdir(), "wc-hard-")), "cfg");
+const { isPrivateIp, assertPublicUrl, fetchPublic, enableSsrfGuard } = await import("../dist/ssrf.js");
+const { cacheLarge, cachePut, getCached } = await import("../dist/tools/result-cache.js");
+const { createDraft, getDraft, listDrafts, delDraft } = await import("../dist/persistence/draft-cache.js");
+const { runLogin } = await import("../dist/auth/login.js");
+const { createServer } = await import("../dist/server.js");
+const { toolsOf } = await import("./tools-of.mjs");
+
+test("isPrivateIp: loopback/private/link-local/CGNAT/ULA/multicast/mapped bị chặn, địa chỉ public thì không", () => {
+  for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255",
+    "::", "::1", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:a9fe:a9fe", "not-an-ip"])
+    assert.equal(isPrivateIp(ip), true, ip);
+  for (const ip of ["93.184.216.34", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"])
+    assert.equal(isPrivateIp(ip), false, ip);
+});
+
+test("fetchPublic: chỉ http(s), mỗi bước redirect kiểm lại, tối đa 5 bước", async () => {
+  const srv = createHttp((req, res) => {
+    if (req.url === "/file") return res.writeHead(302, { location: "file:///etc/passwd" }).end();
+    if (req.url === "/ok") return res.end("ok");
+    if (req.url === "/to-ok") return res.writeHead(302, { location: "/ok" }).end();
+    res.writeHead(302, { location: "/loop" }).end();
+  });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    await assert.rejects(assertPublicUrl("file:///etc/passwd"), /http\(s\)/);
+    assert.equal(await (await fetchPublic(`${base}/to-ok`)).text(), "ok"); // stdio: localhost allowed
+    await assert.rejects(fetchPublic(`${base}/file`), /http\(s\)/);
+    await assert.rejects(fetchPublic(`${base}/loop`), /Too many redirects/);
+    // hosted (serve): internal addresses refused, literal or by name
+    enableSsrfGuard();
+    for (const u of [`${base}/ok`, "http://localhost/", "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://169.254.169.254/latest/meta-data/", "http://0x7f.1/"])
+      await assert.rejects(assertPublicUrl(u), /private|internal/, u);
+    // a public host redirecting inward is caught at the hop (fetch stubbed: no network)
+    const realFetch = globalThis.fetch;
+    const seen = [];
+    globalThis.fetch = async (u) => (seen.push(u), new Response(null, { status: 302, headers: { location: "http://127.0.0.1:8789/health" } }));
+    try {
+      await assert.rejects(fetchPublic("http://8.8.8.8/r"), /private|internal/);
+      assert.deepEqual(seen, ["http://8.8.8.8/r"]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  } finally {
+    srv.close();
+  }
+});
+
+test("result cache: id ngẫu nhiên, phiên khác không đọc được", async () => {
+  const a = {}, b = {};
+  const big = "x".repeat(30000);
+  const h1 = cacheLarge(a, "one", big), h2 = cacheLarge(a, "two", big);
+  assert.match(h1.cache_id, /^cache-[0-9a-f-]{36}$/);
+  assert.notEqual(h1.cache_id, h2.cache_id);
+  const ref = cachePut(a, "clone", "{}");
+  assert.match(ref, /^clone-[0-9a-f-]{36}$/);
+  assert.equal(getCached(a, ref).text, "{}");
+  assert.equal(getCached(b, ref), undefined);
+  // through the tools, as another session would call them
+  const api = (site) => new Proxy({}, { get: (_, k) => (k === "siteId" ? site : async () => null) });
+  const tb = toolsOf(createServer(api("S"), { tools: "all" }));
+  const read = JSON.parse((await tb.read_cached_result.handler({ cache_id: h1.cache_id, offset: 0, length: 10 }, {})).content[0].text);
+  assert.match(read.error, /not found/);
+  const list = JSON.parse((await tb.list_cached_results.handler({}, {})).content[0].text);
+  assert.equal(list.count, 0);
+});
+
+test("draft: chỉ đọc/sửa/xoá được draft của đúng site; site phải được backend xác nhận", async () => {
+  const d = await createDraft("SITE-A", { name: "P", slug: "p" });
+  assert.equal(await getDraft(d.draft_id, "SITE-B"), null);
+  assert.equal((await getDraft(d.draft_id, "SITE-A")).draft_id, d.draft_id);
+  assert.deepEqual(await listDrafts("SITE-B"), []);
+  await delDraft(d.draft_id, "SITE-B");
+  assert.ok(await getDraft(d.draft_id, "SITE-A"), "another site can't delete it");
+
+  // A session claiming SITE-A (?site_id=) without access: getSiteInfo fails → every draft tool refuses.
+  const fake = (site, owns) =>
+    new Proxy({}, { get: (_, k) => (k === "siteId" ? site : k === "token" ? "t" : k === "getSiteInfo" ? async () => (owns ? { data: { id: site } } : Promise.reject(new Error("API 403"))) : k === "listPages" ? async () => ({ data: [] }) : async () => null) });
+  const intruder = toolsOf(createServer(fake("SITE-A", false), { tools: "all" }));
+  for (const [tool, args] of [["get_page_draft", { draft_id: d.draft_id }], ["list_page_drafts", {}], ["add_draft_section", { draft_id: d.draft_id, section: { type: "section" } }], ["clear_page_draft", { draft_id: d.draft_id }]]) {
+    const r = await intruder[tool].handler(args, {});
+    assert.match(r.content[0].text, /Cannot access site/, tool);
+  }
+  assert.ok(await getDraft(d.draft_id, "SITE-A"), "still there");
+  // The owner of SITE-B sees nothing of SITE-A's draft.
+  const other = toolsOf(createServer(fake("SITE-B", true), { tools: "all" }));
+  assert.match((await other.get_page_draft.handler({ draft_id: d.draft_id }, {})).content[0].text, /draft_expired/);
+  // The owner of SITE-A does.
+  const owner = toolsOf(createServer(fake("SITE-A", true), { tools: "all" }));
+  assert.equal(JSON.parse((await owner.get_page_draft.handler({ draft_id: d.draft_id }, {})).content[0].text).draft_id, d.draft_id);
+});
+
+test("login: state thiếu hoặc sai → 400, đúng state mới lưu token; file config chỉ chủ đọc được", async () => {
+  const logs = [];
+  const orig = console.error;
+  console.error = (...a) => logs.push(a.join(" "));
+  const done = runLogin(["--no-open", "--port", "0"]);
+  try {
+    let url;
+    for (let i = 0; i < 100 && !url; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      url = logs.map((l) => l.match(/https?:\/\/\S+mcp-storefront\S+/)?.[0]).find(Boolean);
+    }
+    const consent = new URL(url);
+    const cb = consent.searchParams.get("redirect_uri");
+    const state = consent.searchParams.get("state");
+    assert.equal((await fetch(`${cb}?token=evil`)).status, 400);
+    assert.equal((await fetch(`${cb}?token=evil&state=nope`)).status, 400);
+    assert.equal((await fetch(`${cb}?token=good&wsid=w&state=${state}`)).status, 200);
+    await done;
+  } finally {
+    console.error = orig;
+  }
+  const { getConfig } = await import("../dist/db.js");
+  assert.equal(getConfig("token"), "good");
+  const dir = process.env.WEBCAKE_CONFIG_DIR;
+  assert.equal(statSync(dir).mode & 0o777, 0o700);
+  assert.equal(statSync(join(dir, "config.json")).mode & 0o777, 0o600);
+});
