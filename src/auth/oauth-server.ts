@@ -95,6 +95,7 @@ interface OAuthStore {
 
   putPending(state: string, p: PendingAuth): Promise<void>;
   takePending(state: string): Promise<PendingAuth | undefined>; // get + delete (one-time)
+  peekPending(state: string): Promise<PendingAuth | undefined>; // read only (consent page)
 
   putCode(code: string, c: AuthCode): Promise<void>;
   takeCode(code: string): Promise<AuthCode | undefined>; // get + delete (one-time)
@@ -133,6 +134,10 @@ class MemoryStore implements OAuthStore {
     this.sweep();
     const p = this.pending.get(state);
     this.pending.delete(state);
+    return p && p.expiresAt >= now() ? p : undefined;
+  }
+  async peekPending(state: string) {
+    const p = this.pending.get(state);
     return p && p.expiresAt >= now() ? p : undefined;
   }
   async putCode(code: string, c: AuthCode) { this.codes.set(code, c); }
@@ -215,6 +220,15 @@ class PgStore implements OAuthStore {
       scope: (r.scope as string | null) ?? undefined,
       expiresAt: Number(r.expires_at),
     } as PendingAuth;
+  }
+  async peekPending(state: string) {
+    const { rows } = await this.pool.query(
+      `SELECT client_id, redirect_uri, expires_at FROM oauth_pending WHERE state=$1`,
+      [state]
+    );
+    const r = rows[0];
+    if (!r || Number(r.expires_at) < now()) return undefined;
+    return { client_id: r.client_id as string, redirect_uri: r.redirect_uri as string, expiresAt: Number(r.expires_at) } as PendingAuth;
   }
   async putCode(code: string, c: AuthCode) {
     await this.pool.query(
@@ -381,6 +395,20 @@ export async function registerClient(body: RegisterRequest): Promise<RegisterRes
   };
   (await getStore()).putClient(client).catch((e: unknown) => console.error("[oauth] putClient:", (e as Error)?.message ?? e));
   return { ok: true, client };
+}
+
+/**
+ * Who a pending /authorize belongs to, for the consent page to display. Looked up server-side by
+ * `state` so the page never shows a client the link itself claims (query params are forgeable).
+ */
+export async function pendingClientInfo(state: string | null | undefined): Promise<{ client_host: string; client_name?: string } | undefined> {
+  if (!state) return undefined;
+  const store = await getStore();
+  const p = await store.peekPending(state);
+  if (!p) return undefined;
+  const client = await store.getClient(p.client_id);
+  const name = client?.client_name ? [...client.client_name].slice(0, 60).join("") : undefined;
+  return { client_host: new URL(p.redirect_uri).hostname, client_name: name };
 }
 
 export async function getClient(clientId: string | undefined | null): Promise<OAuthClient | undefined> {
