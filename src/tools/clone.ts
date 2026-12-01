@@ -26,20 +26,24 @@ async function captureWithChrome(url: string, width: number): Promise<any> {
     throw new Error("NO_BROWSER: playwright-core is not installed here.");
   }
   let browser: any;
+  // Hosted: WebRTC would open UDP to any address without touching page/context routing.
+  const args = ssrfGuardOn() ? ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"] : [];
   try {
-    browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, headless: true } : { channel: "chrome", headless: true });
+    browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH, headless: true, args } : { channel: "chrome", headless: true, args });
   } catch (e: any) {
     throw new Error(`NO_BROWSER: no local Chrome (${String(e?.message || e).split("\n")[0]}). Set CHROME_PATH or use get_clone_script.`);
   }
   try {
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
-    // Hosted: Chrome would load internal addresses for the caller. Chrome follows a redirect
-    // without routing the next hop, so the chain is walked here (every hop checked, at most 5)
-    // and the final answer is served under the first URL.
-    // ponytail: a redirected document keeps its first URL as base (relative links resolve there);
-    // WebSockets bypass page.route (add page.routeWebSocket if a capture ever needs them).
+    // Service workers fetch outside routing; a capture doesn't need them.
+    const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block" });
+    // Hosted: Chrome would load internal addresses for the caller. context.route covers popups
+    // too. Chrome follows a redirect without routing the next hop, so the chain is walked here
+    // (every hop checked, at most 5) and the final answer is served under the first URL;
+    // WebSockets are closed outright.
+    // ponytail: a redirected document keeps its first URL as base (relative links resolve there).
     if (ssrfGuardOn()) {
-      await page.route("**/*", async (route: any) => {
+      await context.routeWebSocket("**/*", (ws: any) => ws.close());
+      await context.route("**/*", async (route: any) => {
         let u = route.request().url();
         if (/^(data|blob):/.test(u)) return route.continue();
         try {
@@ -56,6 +60,7 @@ async function captureWithChrome(url: string, width: number): Promise<any> {
         }
       });
     }
+    const page = await context.newPage();
     await page.goto(url, { waitUntil: "networkidle", timeout: 45000 }).catch(() => undefined);
     return await capturePage(page, width);
   } finally {

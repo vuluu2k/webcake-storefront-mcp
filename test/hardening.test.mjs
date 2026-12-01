@@ -14,11 +14,12 @@ const { runLogin } = await import("../dist/auth/login.js");
 const { createServer } = await import("../dist/server.js");
 const { toolsOf } = await import("./tools-of.mjs");
 
-test("isPrivateIp: loopback/private/link-local/CGNAT/ULA/multicast/mapped bị chặn, địa chỉ public thì không", () => {
+test("isPrivateIp: loopback/private/link-local/CGNAT/ULA/site-local/multicast + IPv4 nhúng trong IPv6 (mapped, compatible, SIIT, NAT64, 6to4) bị chặn, địa chỉ public thì không", () => {
   for (const ip of ["127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "100.64.0.1", "0.0.0.0", "224.0.0.1", "255.255.255.255",
-    "::", "::1", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:a9fe:a9fe", "not-an-ip"])
+    "::", "::1", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::ffff:a9fe:a9fe", "not-an-ip",
+    "::127.0.0.1", "::a00:1", "::ffff:0:10.0.0.1", "64:ff9b::a9fe:a9fe", "64:ff9b::127.0.0.1", "2002:c0a8:101::1", "2002:7f00:1::", "fec0::1", "fe80::1%en0"])
     assert.equal(isPrivateIp(ip), true, ip);
-  for (const ip of ["93.184.216.34", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"])
+  for (const ip of ["93.184.216.34", "8.8.8.8", "172.32.0.1", "100.128.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8", "::8.8.8.8", "64:ff9b::808:808", "2002:808:808::1"])
     assert.equal(isPrivateIp(ip), false, ip);
 });
 
