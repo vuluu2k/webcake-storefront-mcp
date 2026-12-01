@@ -52,6 +52,7 @@ const OAUTH_BODY_MAX = 64 * 1024;
 // Hosted sessions: an idle one is closed after 30 min, and at most 1000 live at once.
 const SESSION_IDLE_MS = 30 * 60 * 1000;
 const MAX_SESSIONS = 1000;
+const MAX_SESSIONS_PER_CRED = 20; // one credential can't crowd everyone else out
 
 // OAuth enforcement is ON by default: a request with NO credential gets a
 // 401 + WWW-Authenticate so Claude/ChatGPT kick off the OAuth flow.
@@ -204,6 +205,26 @@ function bearerFrom(req: IncomingMessage): string | undefined {
   const v = Array.isArray(auth) ? auth[0] : auth;
   if (!v || !/^Bearer\s+/i.test(v)) return undefined;
   return v.replace(/^Bearer\s+/i, "").trim() || undefined;
+}
+
+/** 401 + WWW-Authenticate: the client (re)opens the Connect page by itself. */
+function sendUnauthorized(req: IncomingMessage, res: ServerResponse, why: string): void {
+  res.writeHead(401, {
+    "www-authenticate": `Bearer error="invalid_token", resource_metadata="${publicBase(req)}${WELL_KNOWN_PR}"`,
+    "content-type": "application/json",
+  });
+  res.end(JSON.stringify({ error: "invalid_token", error_description: why }));
+}
+
+/** /@me for the request's credential: ok, rejected (the backend says the token is invalid) or
+ *  unknown (timeout, 5xx, network). The probe has no onAuthExpired, so it never opens a login. */
+async function checkToken(req: IncomingMessage): Promise<"ok" | "rejected" | "unknown"> {
+  try {
+    await apiFromRequest(req).getMe();
+    return "ok";
+  } catch (e: any) {
+    return e?.status === 401 || /^API 401\b/.test(String(e?.message)) ? "rejected" : "unknown";
+  }
 }
 
 /**
@@ -363,19 +384,47 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
 }
 
 export async function startHttpServer(port: number): Promise<void> {
-  enableSsrfGuard(); // hosted: caller-supplied URLs may only reach public addresses
-  // account = the one /@me confirmed at initialize (undefined when it could not be confirmed).
-  type Session = { transport: StreamableHTTPServerTransport; api: WebcakeCmsApi; scope: ConfigScope; seen: number; account?: string };
+  // Hosted: caller-supplied URLs may only reach public addresses — except a dev server run with
+  // WEBCAKE_ENV=local, whose backend and previews live on localhost (demo.localhost).
+  if (!/^local$/i.test(process.env.WEBCAKE_ENV ?? "")) enableSsrfGuard();
+  // account = the one /@me confirmed at initialize (undefined when it could not be confirmed);
+  // cred = sha256 of the session's JWT; inflight = open requests (an SSE stream counts until it closes).
+  type Session = {
+    transport: StreamableHTTPServerTransport; api: WebcakeCmsApi; scope: ConfigScope; seen: number;
+    account?: string; cred: string; inflight: number;
+  };
+  const credOf = (jwt: string | undefined) => createHash("sha256").update(jwt ?? "").digest("hex");
+  const track = (s: Session, res: ServerResponse) => {
+    s.inflight++;
+    res.once("close", () => s.inflight--);
+  };
   // Kept in least-recently-used order (a touch re-inserts), so the oldest idle one is first.
   const sessions = new Map<string, Session>();
   const evict = (id: string, s: Session) => {
     sessions.delete(id);
     void s.transport.close().catch(() => undefined);
   };
+  /** Room for one more session of `cred`: evict its own oldest idle one at its cap, then the
+   *  oldest idle one overall at the global cap. A session with a request in flight is never
+   *  evicted; false = no room. */
+  const makeRoom = (cred: string): boolean => {
+    const oldestIdle = (pred: (s: Session) => boolean) => [...sessions].find(([, s]) => s.inflight === 0 && pred(s));
+    if ([...sessions.values()].filter((s) => s.cred === cred).length >= MAX_SESSIONS_PER_CRED) {
+      const v = oldestIdle((s) => s.cred === cred);
+      if (!v) return false;
+      evict(...v);
+    }
+    if (sessions.size >= MAX_SESSIONS) {
+      const v = oldestIdle(() => true);
+      if (!v) return false;
+      evict(...v);
+    }
+    return true;
+  };
   setInterval(() => {
     for (const [id, s] of sessions) {
       if (Date.now() - s.seen < SESSION_IDLE_MS) break;
-      evict(id, s);
+      if (s.inflight === 0) evict(id, s);
     }
   }, 60_000).unref();
 
@@ -478,14 +527,20 @@ export async function startHttpServer(port: number): Promise<void> {
 
     // An open session picks up a renewed credential in place (no re-initialize needed) — only a
     // token /@me accepts for the account verified at init. Another account's token would drive
-    // this session (its saved site, open drafts) as someone else, so it is refused untouched.
+    // this session (its saved site, open drafts) as someone else: it is left untouched and the
+    // caller gets 404, so its client re-initializes a session of its own.
     if (session && jwt && jwt !== session.api.token && !(await isDeadJwt(jwt))) {
-      const sameAccount = !!session.account && accountOf(jwt) === session.account && (await apiFromRequest(req).getMe().then(() => true, () => false));
-      if (!sameAccount) {
-        rpcError(res, 403, "This credential belongs to another account than this session — start a new session (reconnect).");
+      const check = session.account && accountOf(jwt) === session.account ? await checkToken(req) : "rejected";
+      if (check === "unknown") {
+        rpcError(res, 503, "Could not verify the renewed WebCake credential (backend unavailable) — retry shortly.");
+        return;
+      }
+      if (check === "rejected") {
+        rpcError(res, 404, "Session not found for this credential — send a new initialize request.");
         return;
       }
       session.api.switchToken(jwt);
+      session.cred = credOf(jwt);
       const wsid = header(req, "x-webcake-session-id");
       if (wsid) session.api.switchSession(wsid);
     }
@@ -494,17 +549,13 @@ export async function startHttpServer(port: number): Promise<void> {
     // 401 + WWW-Authenticate so the client (re)opens the Connect page by itself.
     const dead = await isDeadJwt(session ? session.api.token : jwt);
     if (OAUTH_ENFORCED && (!jwt || dead)) {
-      res.writeHead(401, {
-        "www-authenticate": `Bearer error="invalid_token", resource_metadata="${publicBase(req)}${WELL_KNOWN_PR}"`,
-        "content-type": "application/json",
-      });
-      const why = dead ? "WebCake session expired — reconnect (Connect) to renew it." : "Authentication required — connect via OAuth.";
-      res.end(JSON.stringify({ error: "invalid_token", error_description: why }));
+      sendUnauthorized(req, res, dead ? "WebCake session expired — reconnect (Connect) to renew it." : "Authentication required — connect via OAuth.");
       return;
     }
 
     try {
       if (session) {
+        track(session, res);
         const body = req.method === "POST" ? await readBody(req) : undefined;
         await runWithConfigScope(session.scope, () => session.transport.handleRequest(req, res, body));
         return;
@@ -520,11 +571,22 @@ export async function startHttpServer(port: number): Promise<void> {
           let api: WebcakeCmsApi | undefined;
           // account_id is an unverified claim: prefs are read and written only after /@me
           // accepted the token (AuthPlug checks the signature), so a forged JWT can't reach
-          // someone else's. The probe has no onAuthExpired, so it never opens a login.
-          let verified: { token: string; ok: Promise<boolean> } | undefined = account
-            ? { token: jwt!, ok: apiFromRequest(req).getMe().then(() => true, () => false) }
-            : undefined;
-          const verifiedAccount = account && (await verified!.ok) ? account : undefined;
+          // someone else's. Enforced: a token the backend rejects opens no session at all (a
+          // forged JWT can't fill the table and evict real ones); a timeout/5xx still goes through.
+          const check = jwt && (OAUTH_ENFORCED || account) ? await checkToken(req) : "unknown";
+          if (OAUTH_ENFORCED && check === "rejected") {
+            if (oauthCred) await markJwtDead(jwt); // our own token wraps it: make refresh stop re-issuing it
+            sendUnauthorized(req, res, "WebCake token rejected — reconnect (Connect) to renew it.");
+            return;
+          }
+          const cred = credOf(jwt);
+          if (!makeRoom(cred)) {
+            rpcError(res, 503, "Too many open sessions — retry shortly.");
+            return;
+          }
+          let verified: { token: string; ok: Promise<boolean> } | undefined =
+            check === "ok" ? { token: jwt!, ok: Promise.resolve(true) } : undefined;
+          const verifiedAccount = account && check === "ok" ? account : undefined;
           const scope: ConfigScope = {
             values: verifiedAccount ? await loadPrefs(verifiedAccount) : {},
             persist: (key, value) => {
@@ -541,9 +603,9 @@ export async function startHttpServer(port: number): Promise<void> {
             const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
               sessionIdGenerator: () => randomUUID(),
               onsessioninitialized: (id: string) => {
-                const oldest = sessions.entries().next().value;
-                if (sessions.size >= MAX_SESSIONS && oldest) evict(oldest[0], oldest[1]);
-                sessions.set(id, { transport, api: api!, scope, seen: Date.now(), account: verifiedAccount });
+                const s: Session = { transport, api: api!, scope, seen: Date.now(), account: verifiedAccount, cred, inflight: 0 };
+                track(s, res); // the initialize request itself
+                sessions.set(id, s);
               },
             });
             transport.onclose = () => {
