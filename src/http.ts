@@ -45,6 +45,14 @@ const OAUTH_CALLBACK = "/oauth/callback";
 const OAUTH_TOKEN = "/token";
 const OAUTH_REVOKE = "/revoke";
 
+// Body caps: a page source fits in 20 MB (nginx client_max_body_size matches); OAuth forms are tiny.
+const MCP_BODY_MAX = 20 * 1024 * 1024;
+const OAUTH_BODY_MAX = 64 * 1024;
+
+// Hosted sessions: an idle one is closed after 30 min, and at most 1000 live at once.
+const SESSION_IDLE_MS = 30 * 60 * 1000;
+const MAX_SESSIONS = 1000;
+
 // OAuth enforcement is ON by default: a request with NO credential gets a
 // 401 + WWW-Authenticate so Claude/ChatGPT kick off the OAuth flow.
 // Opt out with WEBCAKE_OAUTH=0 (or false/no/off).
@@ -107,23 +115,30 @@ function apiFromRequest(req: IncomingMessage) {
   });
 }
 
-function readBody(req: IncomingMessage): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    req.on("data", (c: Buffer) => chunks.push(c));
-    req.on("end", () => {
-      const raw = Buffer.concat(chunks).toString("utf-8");
-      if (!raw) return resolve(undefined);
-      try { resolve(JSON.parse(raw)); } catch (e) { reject(e); }
-    });
-    req.on("error", reject);
-  });
+async function readBody(req: IncomingMessage): Promise<unknown> {
+  const raw = await readRawBody(req, MCP_BODY_MAX);
+  return raw ? JSON.parse(raw) : undefined;
 }
 
-async function readRawBody(req: IncomingMessage): Promise<string> {
+const tooLarge = () => Object.assign(new Error("Request body too large."), { status: 413 });
+
+async function readRawBody(req: IncomingMessage, max = OAUTH_BODY_MAX): Promise<string> {
+  if (Number(req.headers["content-length"]) > max) throw tooLarge();
   const chunks: Buffer[] = [];
-  for await (const c of req) chunks.push(c as Buffer);
+  let size = 0;
+  // destroyOnReturn:false keeps the socket open so the 413 still reaches the client.
+  for await (const c of req.iterator({ destroyOnReturn: false })) {
+    size += (c as Buffer).length;
+    if (size > max) throw tooLarge();
+    chunks.push(c as Buffer);
+  }
   return Buffer.concat(chunks).toString("utf8").trim();
+}
+
+/** 413 for an over-cap body; the rest of it is never read, so the connection is closed. */
+function sendTooLarge(res: ServerResponse): void {
+  res.writeHead(413, { "content-type": "application/json", connection: "close" });
+  res.end(JSON.stringify({ error: "payload_too_large", error_description: "Request body too large." }));
 }
 
 function parseBodyParams(raw: string, contentType: string): Record<string, string> {
@@ -325,8 +340,19 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
 
 export async function startHttpServer(port: number): Promise<void> {
   enableSsrfGuard(); // hosted: caller-supplied URLs may only reach public addresses
-  type Session = { transport: StreamableHTTPServerTransport; api: WebcakeCmsApi; scope: ConfigScope };
+  type Session = { transport: StreamableHTTPServerTransport; api: WebcakeCmsApi; scope: ConfigScope; seen: number };
+  // Kept in least-recently-used order (a touch re-inserts), so the oldest idle one is first.
   const sessions = new Map<string, Session>();
+  const evict = (id: string, s: Session) => {
+    sessions.delete(id);
+    void s.transport.close().catch(() => undefined);
+  };
+  setInterval(() => {
+    for (const [id, s] of sessions) {
+      if (Date.now() - s.seen < SESSION_IDLE_MS) break;
+      evict(id, s);
+    }
+  }, 60_000).unref();
 
   const httpServer = createHttpServer(async (req, res) => {
     const path = (req.url ?? "").split("?")[0];
@@ -381,7 +407,12 @@ export async function startHttpServer(port: number): Promise<void> {
     }
 
     // ---- OAuth 2.1 endpoints (always served) ----
-    if (await handleOAuth(req, res, path)) return;
+    try {
+      if (await handleOAuth(req, res, path)) return;
+    } catch (e) {
+      if (!res.headersSent) (e as any)?.status === 413 ? sendTooLarge(res) : oauthError(res, 500, "server_error", "Internal error.");
+      return;
+    }
 
     // ---- 404 for anything other than /mcp ----
     if (path !== MCP_PATH) {
@@ -434,6 +465,11 @@ export async function startHttpServer(port: number): Promise<void> {
       res.end(JSON.stringify({ error: "invalid_token", error_description: why }));
       return;
     }
+    if (session) {
+      session.seen = Date.now();
+      sessions.delete(sidHeader!);
+      sessions.set(sidHeader!, session);
+    }
 
     try {
       if (session) {
@@ -472,7 +508,9 @@ export async function startHttpServer(port: number): Promise<void> {
             const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
               sessionIdGenerator: () => randomUUID(),
               onsessioninitialized: (id: string) => {
-                sessions.set(id, { transport, api: api!, scope });
+                const oldest = sessions.entries().next().value;
+                if (sessions.size >= MAX_SESSIONS && oldest) evict(oldest[0], oldest[1]);
+                sessions.set(id, { transport, api: api!, scope, seen: Date.now() });
               },
             });
             transport.onclose = () => {
@@ -499,7 +537,7 @@ export async function startHttpServer(port: number): Promise<void> {
       rpcError(res, 400, "Bad Request: missing mcp-session-id.");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      if (!res.headersSent) rpcError(res, 500, msg);
+      if (!res.headersSent) (e as any)?.status === 413 ? sendTooLarge(res) : rpcError(res, 500, msg);
     }
   });
 
