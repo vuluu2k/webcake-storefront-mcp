@@ -87,12 +87,22 @@ function applyQueryAuth(req: IncomingMessage): void {
   }
 }
 
+// __Host- (https only) stops a sibling subdomain from planting the cookie for a known state.
+function pendingCookie(issuer: string, state: string) {
+  const https = issuer.startsWith("https:");
+  return {
+    name: `${https ? "__Host-" : ""}${pendingCookieName(state)}`,
+    attrs: `; HttpOnly; SameSite=Lax${https ? "; Path=/; Secure" : `; Path=${OAUTH_CALLBACK}`}`,
+  };
+}
+
 function apiFromRequest(req: IncomingMessage) {
   return makeApi({
     token: header(req, "x-webcake-jwt"),
     siteId: header(req, "x-webcake-site-id"),
     sessionId: header(req, "x-webcake-session-id"),
-    env: header(req, "x-webcake-env"),
+    // `local` points at this server's own loopback — only when the server itself runs local.
+    env: /^local$/i.test(header(req, "x-webcake-env") ?? "") && !/^local$/i.test(process.env.WEBCAKE_ENV ?? "") ? undefined : header(req, "x-webcake-env"),
   });
 }
 
@@ -250,11 +260,8 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
     const callback = `${issuer}${OAUTH_CALLBACK}`;
     const consentBase = storefrontConsentUrl();
     const loginUrl = `${consentBase}?redirect_uri=${encodeURIComponent(callback)}&state=${encodeURIComponent(result.internalState)}`;
-    const secure = issuer.startsWith("https:") ? "; Secure" : "";
-    res.writeHead(302, {
-      location: loginUrl,
-      "set-cookie": `${pendingCookieName(result.internalState)}=1; HttpOnly; SameSite=Lax; Path=${OAUTH_CALLBACK}; Max-Age=600${secure}`,
-    });
+    const c = pendingCookie(issuer, result.internalState);
+    res.writeHead(302, { location: loginUrl, "set-cookie": `${c.name}=1; Max-Age=600${c.attrs}` });
     res.end();
     return true;
   }
@@ -269,7 +276,8 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
     // someone else's state binds the victim's login to the attacker's client.
     const state = sp.get("state");
     const cookies = String(req.headers.cookie ?? "").split(/;\s*/);
-    if (!state || !cookies.includes(`${pendingCookieName(state)}=1`)) {
+    const c = state ? pendingCookie(issuer, state) : undefined;
+    if (!c || !cookies.includes(`${c.name}=1`)) {
       htmlError(res, 400, "This connection was not started in this browser — restart it from your AI app.");
       return true;
     }
@@ -278,7 +286,7 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
     const r = new URL(done.redirectUri);
     r.searchParams.set("code", done.code);
     if (done.state) r.searchParams.set("state", done.state);
-    res.writeHead(302, { location: r.toString() });
+    res.writeHead(302, { location: r.toString(), "set-cookie": `${c.name}=; Max-Age=0${c.attrs}` });
     res.end();
     return true;
   }
