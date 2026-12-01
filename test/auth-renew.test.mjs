@@ -129,3 +129,14 @@ test("token env hết hạn nhường token mới đã lưu sau khi gia hạn", 
   delete process.env.WEBCAKE_TOKEN;
   delete process.env.WEBCAKE_SESSION_ID;
 });
+
+test("DCR only accepts known MCP client callbacks or loopback", async () => {
+  assert.ok(oauth.isAllowedRedirect("https://claude.ai/api/mcp/auth_callback"));
+  assert.ok(oauth.isAllowedRedirect("https://chatgpt.com/connector_platform_oauth_redirect"));
+  assert.ok(oauth.isAllowedRedirect("http://127.0.0.1:51234/callback"));
+  for (const u of ["https://evil.tld/cb", "https://claude.ai.evil.tld/cb", "http://claude.ai/cb", "javascript:alert(1)", "nope"]) {
+    assert.equal(oauth.isAllowedRedirect(u), false, u);
+  }
+  const r = await oauth.registerClient({ redirect_uris: ["https://evil.tld/cb"] });
+  assert.equal(r.ok, false);
+});

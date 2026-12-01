@@ -1,6 +1,7 @@
 // Remote MCP over Streamable-HTTP. Each client session carries its own credentials,
-// supplied per-request via headers (x-webcake-jwt / x-webcake-site-id / x-webcake-api-url)
-// or query params (?jwt=&site_id=&api_url=) for clients that can't set custom headers.
+// supplied per-request via headers (x-webcake-jwt / x-webcake-site-id / x-webcake-env)
+// or query params (?jwt=&site_id=&env=) for clients that can't set custom headers.
+// The API host is never caller-chosen: it receives the user's JWT.
 //
 // Also serves: a marketing landing page at /, /privacy, /terms, /favicon.ico,
 // /favicon.svg, /health, and a full OAuth 2.1 flow so the claude.ai connector can
@@ -25,6 +26,7 @@ import {
   revokeToken,
   isDeadJwt,
   markJwtDead,
+  pendingCookieName,
   authServerMetadata,
   protectedResourceMetadata,
   type TokenParams,
@@ -55,7 +57,6 @@ const QUERY_TO_HEADER: Record<string, string> = {
   jwt: "x-webcake-jwt",
   token: "x-webcake-jwt",
   site_id: "x-webcake-site-id",
-  api_url: "x-webcake-api-url",
   session_id: "x-webcake-session-id",
   wsid: "x-webcake-session-id",
   env: "x-webcake-env",
@@ -90,7 +91,6 @@ function apiFromRequest(req: IncomingMessage) {
   return makeApi({
     token: header(req, "x-webcake-jwt"),
     siteId: header(req, "x-webcake-site-id"),
-    apiUrl: header(req, "x-webcake-api-url"),
     sessionId: header(req, "x-webcake-session-id"),
     env: header(req, "x-webcake-env"),
   });
@@ -250,7 +250,11 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
     const callback = `${issuer}${OAUTH_CALLBACK}`;
     const consentBase = storefrontConsentUrl();
     const loginUrl = `${consentBase}?redirect_uri=${encodeURIComponent(callback)}&state=${encodeURIComponent(result.internalState)}`;
-    res.writeHead(302, { location: loginUrl });
+    const secure = issuer.startsWith("https:") ? "; Secure" : "";
+    res.writeHead(302, {
+      location: loginUrl,
+      "set-cookie": `${pendingCookieName(result.internalState)}=1; HttpOnly; SameSite=Lax; Path=${OAUTH_CALLBACK}; Max-Age=600${secure}`,
+    });
     res.end();
     return true;
   }
@@ -261,7 +265,15 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
     // Accept both 'token' and 'jwt' from the SPA (login.ts uses both aliases).
     const jwt = sp.get("token") || sp.get("jwt");
     const wsid = sp.get("wsid") || sp.get("session_id") || "";
-    const done = await completeAuthorize(sp.get("state"), jwt, wsid);
+    // Only the browser that opened /authorize may complete it — otherwise a link carrying
+    // someone else's state binds the victim's login to the attacker's client.
+    const state = sp.get("state");
+    const cookies = String(req.headers.cookie ?? "").split(/;\s*/);
+    if (!state || !cookies.includes(`${pendingCookieName(state)}=1`)) {
+      htmlError(res, 400, "This connection was not started in this browser — restart it from your AI app.");
+      return true;
+    }
+    const done = await completeAuthorize(state, jwt, wsid);
     if (!done.ok) { htmlError(res, 400, done.error_description); return true; }
     const r = new URL(done.redirectUri);
     r.searchParams.set("code", done.code);
@@ -403,7 +415,7 @@ export async function startHttpServer(port: number): Promise<void> {
     // Enforce OAuth when enabled: no credential, or an expired/rejected WebCake token, gets
     // 401 + WWW-Authenticate so the client (re)opens the Connect page by itself.
     const dead = await isDeadJwt(session ? session.api.token : jwt);
-    if (OAUTH_ENFORCED && (jwt == null || dead)) {
+    if (OAUTH_ENFORCED && (!jwt || dead)) {
       res.writeHead(401, {
         "www-authenticate": `Bearer error="invalid_token", resource_metadata="${publicBase(req)}${WELL_KNOWN_PR}"`,
         "content-type": "application/json",

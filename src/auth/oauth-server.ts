@@ -361,10 +361,10 @@ export type RegisterResult =
 
 export async function registerClient(body: RegisterRequest): Promise<RegisterResult> {
   const uris = Array.isArray(body?.redirect_uris)
-    ? body.redirect_uris.filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u))
+    ? body.redirect_uris.filter((u): u is string => typeof u === "string" && isAllowedRedirect(u))
     : [];
   if (uris.length === 0) {
-    return { ok: false, error: "invalid_redirect_uri", error_description: "redirect_uris must contain at least one absolute http(s) URI." };
+    return { ok: false, error: "invalid_redirect_uri", error_description: "redirect_uris must be a known MCP client callback (claude.ai, chatgpt.com, …) or an http loopback URI." };
   }
   const client: OAuthClient = {
     client_id: token(16),
@@ -382,6 +382,36 @@ export async function getClient(clientId: string | undefined | null): Promise<OA
 }
 
 // ---- Authorize: park the request, then resolve it once the user logs in ----
+const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+// An open redirect target would let anyone register a client and phish a code for a victim's
+// account, so DCR only accepts known MCP clients + loopback. Add hosts via WEBCAKE_OAUTH_REDIRECT_HOSTS.
+const REDIRECT_HOSTS = new Set([
+  "claude.ai",
+  "claude.com",
+  "chatgpt.com",
+  "platform.openai.com",
+  "vscode.dev",
+  "insiders.vscode.dev",
+  ...(process.env.WEBCAKE_OAUTH_REDIRECT_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
+]);
+
+export function isAllowedRedirect(uri: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(uri);
+  } catch {
+    return false;
+  }
+  if (u.protocol === "http:") return LOOPBACK_HOSTS.has(u.hostname);
+  return u.protocol === "https:" && REDIRECT_HOSTS.has(u.hostname);
+}
+
+/** Cookie set at /authorize and required at the callback: ties a pending request to the browser that started it. */
+export function pendingCookieName(internalState: string): string {
+  return `wc_oauth_${s256(internalState).slice(0, 16)}`;
+}
+
 export type StartAuthorizeParams = {
   client_id?: string | null;
   redirect_uri?: string | null;
@@ -402,7 +432,7 @@ export async function startAuthorize(p: StartAuthorizeParams): Promise<StartAuth
   if (!client) {
     return { ok: false, error: "invalid_client", error_description: "Unknown client_id. Register first via /register.", redirectable: false };
   }
-  if (!p.redirect_uri || !client.redirect_uris.includes(p.redirect_uri)) {
+  if (!p.redirect_uri || !isAllowedRedirect(p.redirect_uri) || !client.redirect_uris.includes(p.redirect_uri)) {
     return { ok: false, error: "invalid_request", error_description: "redirect_uri does not match a registered URI.", redirectable: false };
   }
   if (p.response_type !== "code") {
