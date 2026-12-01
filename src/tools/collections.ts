@@ -48,7 +48,7 @@ export function registerCollectionTools(server: McpServer, api: WebcakeCmsApi, h
       table_name: z.string().describe("Collection table name (e.g. 'subscribers', 'custom_orders') — from get_collection.table_name"),
       page: z.number().optional().describe("Page number"),
       limit: z.number().optional().describe("Items per page"),
-      where: z.record(z.any()).optional().describe("Filter object, e.g. { status: 'active' } — matches records by field value."),
+      where: z.record(z.string(), z.any()).optional().describe("Filter object, e.g. { status: 'active' } — matches records by field value."),
       order_by: z.string().optional().describe("Field to sort by (e.g. 'inserted_at')."),
     },
     ({ table_name, page, limit, where, order_by }) =>

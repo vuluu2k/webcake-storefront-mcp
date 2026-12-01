@@ -203,8 +203,8 @@ export function registerApiGatewayTools(server: McpServer, api: WebcakeCmsApi, h
     id: z.string().optional().describe("Operation id from api_find (preferred)"),
     method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE", "ANY"]).optional().describe("With path, when id is not given"),
     path: z.string().optional().describe("Catalog path with :params, e.g. /api/v1/dashboard/site/:site_id/product_tags/all"),
-    path_params: z.record(z.string()).optional().describe("Values for :params in the path; site_id defaults to the current site"),
-    query: z.record(z.any()).optional().describe("Query-string values"),
+    path_params: z.record(z.string(), z.string()).optional().describe("Values for :params in the path; site_id defaults to the current site"),
+    query: z.record(z.string(), z.any()).optional().describe("Query-string values"),
     pick: z.array(z.string()).optional().describe("Keep only these fields on each item of a list result (or on a single object)"),
     max_items: z.number().int().min(1).max(500).optional().describe("Cap list results (default 50)"),
   };

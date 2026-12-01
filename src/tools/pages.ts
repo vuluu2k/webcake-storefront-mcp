@@ -387,7 +387,7 @@ seo / settings are MERGED into the page's current settings — fields you don't 
       slug: z.string().optional().describe("New slug WITHOUT a leading slash (e.g. 'about', 'cart'). A leading '/' is stripped automatically — '/cart' would 404 on the storefront."),
       is_homepage: z.boolean().optional().describe("Set as homepage"),
       seo: pageSeoSchema.optional().describe("SEO → settings.seo (title/description/keyword/favicon/thumbnail/og_*). Merged; other SEO fields kept. Tokens {{name_page}}/{{name_site}} allowed."),
-      settings: z.record(z.any()).optional().describe("Other page settings keys to merge (top-level keys replace)"),
+      settings: z.record(z.string(), z.any()).optional().describe("Other page settings keys to merge (top-level keys replace)"),
     },
     ({ page_id, name, slug, is_homepage, seo, settings }) => handle(async () => {
       // Normalize slug (strip leading "/") so the storefront's bare-segment match resolves.
@@ -563,9 +563,9 @@ IMPORTANT: Before calling, you MUST read existing content with list_page_content
       page_id: z.string().describe("Page ID"),
       language_code: z.string().describe("Language code (e.g. 'en', 'vi')"),
       content: z
-        .record(z.any())
+        .record(z.string(), z.any())
         .describe('Translations keyed by element id → field, e.g. { "<elementId>": { "text": "Hello" } } (also "placeholder", or "options": [{ id, name }]). Replaces this language\'s whole map — merge into the existing one.'),
-      meta_tags: z.array(z.record(z.any())).optional().describe("SEO meta tags"),
+      meta_tags: z.array(z.record(z.string(), z.any())).optional().describe("SEO meta tags"),
     },
     ({ page_id, language_code, content, meta_tags }) =>
       handle(async () => {
@@ -632,12 +632,12 @@ events/bindings = REPLACE the whole array — pass the COMPLETE list (read it fi
       page_id: z.string().describe("Page ID"),
       element_id: z.string().describe("Element ID to update (e.g. 'TEXT-3', 'BUTTON-1')"),
       dry_run: z.boolean().optional().describe("Preview only (true) or apply changes (false). Defaults to confirm_mode setting. Use toggle_confirm_mode to change default."),
-      style: z.record(z.any()).optional().describe(STYLE_DESC),
-      config: z.record(z.any()).optional().describe(CONFIG_DESC),
-      specials: z.record(z.any()).optional().describe("Specials to merge (text, custom_class, custom_css, etc.)"),
-      events: z.array(z.record(z.any())).optional().describe("Complete events array (replaces existing)"),
-      bindings: z.array(z.record(z.any())).optional().describe("Complete bindings array (replaces existing)"),
-      responsive: z.record(z.any()).optional().describe("Responsive breakpoint overrides (e.g. {bp1: {style: {...}, config: {...}}})"),
+      style: z.record(z.string(), z.any()).optional().describe(STYLE_DESC),
+      config: z.record(z.string(), z.any()).optional().describe(CONFIG_DESC),
+      specials: z.record(z.string(), z.any()).optional().describe("Specials to merge (text, custom_class, custom_css, etc.)"),
+      events: z.array(z.record(z.string(), z.any())).optional().describe("Complete events array (replaces existing)"),
+      bindings: z.array(z.record(z.string(), z.any())).optional().describe("Complete bindings array (replaces existing)"),
+      responsive: z.record(z.string(), z.any()).optional().describe("Responsive breakpoint overrides (e.g. {bp1: {style: {...}, config: {...}}})"),
       allow_shrink: ALLOW_SHRINK,
     },
     ({ page_id, element_id, dry_run: dryRunParam, allow_shrink, ...updates }) =>
@@ -712,12 +712,12 @@ Same merge rules: style/config/specials = shallow merge, events/bindings = repla
       dry_run: z.boolean().optional().describe("Preview only (true) or apply changes (false). Defaults to confirm_mode setting."),
       updates: z.array(z.object({
         element_id: z.string().describe("Element ID"),
-        style: z.record(z.any()).optional().describe(STYLE_DESC),
-        config: z.record(z.any()).optional().describe(CONFIG_DESC),
-        specials: z.record(z.any()).optional(),
-        events: z.array(z.record(z.any())).optional(),
-        bindings: z.array(z.record(z.any())).optional(),
-        responsive: z.record(z.any()).optional(),
+        style: z.record(z.string(), z.any()).optional().describe(STYLE_DESC),
+        config: z.record(z.string(), z.any()).optional().describe(CONFIG_DESC),
+        specials: z.record(z.string(), z.any()).optional(),
+        events: z.array(z.record(z.string(), z.any())).optional(),
+        bindings: z.array(z.record(z.string(), z.any())).optional(),
+        responsive: z.record(z.string(), z.any()).optional(),
       })).describe("Array of element updates"),
       allow_shrink: ALLOW_SHRINK,
     },

@@ -59,7 +59,7 @@ Omit \`id\` to create; include \`id\` to update. For a reply, set \`parent_id\` 
       rating: z.number().min(0).max(5).optional().describe("Star rating 0–5"),
       title: z.string().optional().describe("Review title"),
       comment: z.string().optional().describe("Review body text"),
-      customer_info: z.record(z.any()).optional().describe('Reviewer info, e.g. { "name": "...", "email": "...", "phone": "..." }'),
+      customer_info: z.record(z.string(), z.any()).optional().describe('Reviewer info, e.g. { "name": "...", "email": "...", "phone": "..." }'),
       images: z.array(z.string()).optional().describe("Image URLs attached to the review"),
       parent_id: z.number().optional().describe("Parent review id for a reply (default -1 = top-level)"),
       apply_to: z.number().optional().describe("Scope: 0 = specific products (default)"),
@@ -67,7 +67,7 @@ Omit \`id\` to create; include \`id\` to update. For a reply, set \`parent_id\` 
       permission: z.number().optional().describe("Moderation: 0 = approved/shown (default), 1 = pending"),
       categories: z.array(z.union([z.string(), z.number()])).optional().describe("Category ids the review applies to"),
       product_ids: z.array(z.string()).optional().describe("Product ids to attach the review to"),
-      expand_data: z.record(z.any()).optional().describe("Extra structured data (optional)"),
+      expand_data: z.record(z.string(), z.any()).optional().describe("Extra structured data (optional)"),
     },
     ({ product_ids, categories, ...rest }) =>
       handle(() => {
