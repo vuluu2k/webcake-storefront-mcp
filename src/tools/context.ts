@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { getConfig, setConfig } from "../db.js";
-import { resolvePreviewUrl } from "../config.js";
+import { resolvePreviewUrl, ENVIRONMENTS } from "../config.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { WebcakeCmsApi } from "../api.js";
 import type { Handle } from "../server.js";
@@ -317,6 +317,10 @@ Get token and session_id from browser DevTools → Network tab → copy from any
         const oldSessionId = api.sessionId;
         const oldBaseUrl = api.baseUrl;
 
+        // The API host receives the token — only the known environments, never an arbitrary URL.
+        if (api_url && !Object.values(ENVIRONMENTS).some((e) => e.apiUrl === api_url.replace(/\/$/, ""))) {
+          throw new Error(`api_url must be one of: ${Object.values(ENVIRONMENTS).map((e) => e.apiUrl).join(", ")}`);
+        }
         if (api_url) api.baseUrl = api_url.replace(/\/$/, "");
         if (token) api.switchToken(token);
         if (session_id) api.switchSession(session_id);
