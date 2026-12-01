@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { zodToJsonSchema } from "zod-to-json-schema";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { WebcakeCmsApi } from "../api.js";
 import type { Handle, McpResult } from "../server.js";
@@ -225,7 +224,7 @@ export function installTools(
   const jsonSchema = (e: ToolEntry) => {
     if (!schemaCache.has(e.name)) {
       try {
-        schemaCache.set(e.name, zodToJsonSchema(z.object(e.shape), { $refStrategy: "none" }));
+        schemaCache.set(e.name, z.toJSONSchema(z.object(e.shape), { unrepresentable: "any" }));
       } catch {
         schemaCache.set(e.name, { type: "object" });
       }
@@ -334,7 +333,7 @@ courses, sale channels, automation…). Returns name, group, description and JSO
   };
   const gatewayArgs = {
     name: z.string().describe("Exact tool name (from search_tools)"),
-    arguments: z.record(z.any()).optional().describe("Arguments object matching the tool's input schema"),
+    arguments: z.record(z.string(), z.any()).optional().describe("Arguments object matching the tool's input schema"),
   };
 
   // invoke_tool can run writes, so it is never read-only — and clients that gate non-read-only tools

@@ -90,7 +90,7 @@ as create_appointment_calendar. config_weekdays / config_days REPLACE the whole 
 day-off, read the calendar (api_find "appointment calendar" → api_get), append, and send the full config_days.`,
     {
       id: z.string().describe("Calendar id"),
-      fields: z.record(z.any()).describe("Fields to update (name, config_weekdays, config_days, assignee_id, appointment_classifies, …)"),
+      fields: z.record(z.string(), z.any()).describe("Fields to update (name, config_weekdays, config_days, assignee_id, appointment_classifies, …)"),
     },
     ({ id, fields }) =>
       handle(async () => unwrap(await api.updateAppointmentCalendar({ id, ...normalizeHours(fields) }), "appointment_calendar")),

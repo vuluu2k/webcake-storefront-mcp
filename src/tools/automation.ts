@@ -59,7 +59,7 @@ An automation = { name, type, status, rule }. 'rule' holds the trigger + actions
       description: z.string().optional().describe("Description"),
       type: z.string().default("CUSTOM").describe("Automation type (default CUSTOM)"),
       status: z.enum(["ACTIVE", "INACTIVE"]).default("ACTIVE").describe("ACTIVE to run it, INACTIVE to keep it off"),
-      rule: z.record(z.any()).default({}).describe("Trigger + actions map. Leave {} for a blank automation you wire up later."),
+      rule: z.record(z.string(), z.any()).default({}).describe("Trigger + actions map. Leave {} for a blank automation you wire up later."),
     },
     ({ name, description, type, status, rule }) =>
       handle(async () => {
@@ -79,7 +79,7 @@ An automation = { name, type, status, rule }. 'rule' holds the trigger + actions
       description: z.string().optional(),
       type: z.string().optional(),
       status: z.enum(["ACTIVE", "INACTIVE"]).optional(),
-      rule: z.record(z.any()).optional().describe("Replace the trigger + actions map"),
+      rule: z.record(z.string(), z.any()).optional().describe("Replace the trigger + actions map"),
     },
     ({ id, ...fields }) =>
       handle(async () => {
@@ -108,7 +108,7 @@ An automation = { name, type, status, rule }. 'rule' holds the trigger + actions
 Requires the automation_id — get it from list_automations. 'data' is the payload passed to that automation/email template.`,
     {
       automation_id: z.string().describe("Automation id (a UUID) — from list_automations"),
-      data: z.record(z.any()).default({}).describe("Data object passed into the automation (e.g. recipient, variables for the email template)"),
+      data: z.record(z.string(), z.any()).default({}).describe("Data object passed into the automation (e.g. recipient, variables for the email template)"),
     },
     ({ automation_id, data }) => handle(() => api.sendMail({ automation_id, data })),
   );

@@ -21,7 +21,7 @@ export function registerSiteConfigTools(server: McpServer, api: WebcakeCmsApi, h
     "update_site_settings",
     `Update general site settings. The \`settings\` object is shallow-merged onto existing settings;
 other top-level keys (currency, slugs, is_maintenance, robot_txt, …) replace directly.`,
-    { settings: z.record(z.any()).describe("Top-level keys to update (nested settings:{...} merges; others replace)") },
+    { settings: z.record(z.string(), z.any()).describe("Top-level keys to update (nested settings:{...} merges; others replace)") },
     ({ settings }) =>
       handle(async () => {
         // Custom code only changes through update_site_custom_code, where the native-first checks live.

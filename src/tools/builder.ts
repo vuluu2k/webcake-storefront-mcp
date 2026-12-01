@@ -30,13 +30,13 @@ import {
 // Recursive spec for new_section / build_page children.
 const elementSpec = z.object({
   type: z.string().describe("Element type (see list_elements)"),
-  opts: z.record(z.any()).optional().describe("Factory opts: { style, config, specials, text, src, width, height, ... }"),
+  opts: z.record(z.string(), z.any()).optional().describe("Factory opts: { style, config, specials, text, src, width, height, ... }"),
   children: z.array(z.any()).optional().describe("Nested child specs (same shape) for container types"),
   layout: z.enum(["row", "column"]).optional().describe("How this node's children are laid out: 'row' = side by side (responsive columns, auto-collapses on tablet/mobile), 'column' = stacked top-to-bottom (default). Use 'row' on a container to make feature cards / category tiles / footer columns / 2-col hero."),
   rowGap: z.number().optional().describe("Vertical gap (px) between stacked children / wrapped rows"),
   columnGap: z.number().optional().describe("Horizontal gap (px) between columns (layout:'row' only)"),
   colWidths: z.array(z.any()).optional().describe("layout:'row' only — explicit per-column unit objects (length = #children), e.g. [{unit:'fr',value:2},{unit:'fr',value:1}] for a 2:1 split. Default: equal columns."),
-  collapse: z.record(z.number()).optional().describe("layout:'row' only — columns to show per breakpoint, e.g. {bp3:2,bp4:1}. Default: tablet 2, mobile 1."),
+  collapse: z.record(z.string(), z.number()).optional().describe("layout:'row' only — columns to show per breakpoint, e.g. {bp3:2,bp4:1}. Default: tablet 2, mobile 1."),
   hug: z.boolean().optional().describe("layout:'row' only — content-sized columns (max-content) at every breakpoint: a menu, pills, a button group, icon links. Give text children config.widthUnit:'auto'."),
   autoRows: z.boolean().optional().describe("Stacked children: rows sized by their content instead of a px minimum from each child's height — no gaps when fonts/images render shorter (cards, accordion bodies)."),
 });
@@ -260,7 +260,7 @@ export function registerBuilderTools(server: McpServer, api: WebcakeCmsApi, hand
     "Build a single structurally-valid element node from the real builder factory. Returns the node — edit its specials/style, then place it in a section's children.",
     {
       type: z.string().describe("Element type (see list_elements)"),
-      opts: z.record(z.any()).optional().describe("Factory opts: { text, src, width, height, style, config, specials, events, bindings, responsive, align }. align = horizontal placement in the grid cell: 'left'|'center'|'right'|'fill' (works on any element; buttons are content-width+centred by default — use align:'fill' to span the column)."),
+      opts: z.record(z.string(), z.any()).optional().describe("Factory opts: { text, src, width, height, style, config, specials, events, bindings, responsive, align }. align = horizontal placement in the grid cell: 'left'|'center'|'right'|'fill' (works on any element; buttons are content-width+centred by default — use align:'fill' to span the column)."),
     },
     ({ type, opts }) => handle(async () => buildElement(type, opts || {}))
   );
@@ -272,7 +272,7 @@ Pass an array of element specs; each child is stacked top-to-bottom. Nest contai
 Example children: [{ "type":"text", "opts":{"text":"Welcome","style":{"fontSize":"40px"}} }, { "type":"button", "opts":{"text":"Shop now"} }]`,
     {
       children: z.array(elementSpec).default([]).describe("Child element specs, stacked vertically in the section"),
-      section_opts: z.record(z.any()).optional().describe("Optional factory opts for the section node itself"),
+      section_opts: z.record(z.string(), z.any()).optional().describe("Optional factory opts for the section node itself"),
     },
     ({ children, section_opts }) => handle(async () => buildSection(children || [], section_opts || {}))
   );
@@ -289,9 +289,9 @@ Example children: [{ "type":"container", "children":[{"type":"image","opts":{...
       column_gap: z.number().optional().describe("Horizontal gap (px) between columns (default 24)"),
       row_gap: z.number().optional().describe("Vertical gap (px) between wrapped rows (default 24)"),
       col_widths: z.array(z.any()).optional().describe("Explicit per-column unit objects (length = #children), e.g. [{unit:'fr',value:2},{unit:'fr',value:1}]. Default: equal columns."),
-      collapse: z.record(z.number()).optional().describe("Columns to show per breakpoint, e.g. {bp3:2,bp4:1}. Default: tablet 2, mobile 1."),
+      collapse: z.record(z.string(), z.number()).optional().describe("Columns to show per breakpoint, e.g. {bp3:2,bp4:1}. Default: tablet 2, mobile 1."),
       hug: z.boolean().optional().describe("Content-sized columns (max-content): a menu, pills, a button group — not cards"),
-      container_opts: z.record(z.any()).optional().describe("Optional factory opts for the row container node itself (e.g. { style:{...} })"),
+      container_opts: z.record(z.string(), z.any()).optional().describe("Optional factory opts for the row container node itself (e.g. { style:{...} })"),
     },
     ({ children, column_gap, row_gap, col_widths, collapse, hug, container_opts }) =>
       handle(async () =>
