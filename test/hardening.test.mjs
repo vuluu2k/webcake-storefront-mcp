@@ -173,3 +173,17 @@ test("switch_site giữa chừng không làm lệch site: draft và cache global
   await t.get_global_source_detail.handler({ global_source_id: "GS-R" }, {});
   assert.match((await t.get_global_source_detail.handler({ global_source_id: "GS-R" }, {})).content[0].text, /not found/);
 });
+
+test("set_image_alts: alt_path đi qua __proto__/constructor/prototype bị từ chối, không làm bẩn Object.prototype", async () => {
+  const source = JSON.stringify({ id: "ROOT", type: "page", children: [{ id: "IMG-1", type: "image", specials: {}, bp1: { config: {} } }] });
+  const fake = new Proxy({ siteId: "S" }, {
+    get: (t, k) => (k in t ? t[k] : k === "listPages" ? async () => ({ data: [{ id: "P1", source: { source } }] }) : async () => null),
+  });
+  const t = toolsOf(createServer(fake, { tools: "all" }));
+  for (const alt_path of ["__proto__.alt", "constructor.prototype.alt", "specials.__proto__.image_alt"]) {
+    const r = await t.set_image_alts.handler({ items: [{ source_type: "page", source_id: "P1", element_id: "IMG-1", alt: "x", alt_path }], dry_run: true }, {});
+    assert.match(r.content[0].text, /not an alt field/, alt_path);
+  }
+  assert.equal({}.alt, undefined);
+  assert.equal({}.image_alt, undefined);
+});

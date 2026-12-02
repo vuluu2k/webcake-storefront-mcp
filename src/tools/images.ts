@@ -383,15 +383,19 @@ ${DESCRIBE_HINT}`,
     return { src: "", alt, src_path: "", alt_path };
   }
 
-  function setByPath(obj: any, path: string, value: any): void {
+  /** false (nothing written) for a path through __proto__/constructor/prototype: alt_path comes from
+   *  the caller, and walking into Object.prototype would pollute every object in the process. */
+  function setByPath(obj: any, path: string, value: any): boolean {
     const parts = path.split(".");
     let cur = obj;
     for (let i = 0; i < parts.length - 1; i++) {
       const k = parts[i];
+      if (k === "__proto__" || k === "constructor" || k === "prototype") return false;
       if (cur[k] == null || typeof cur[k] !== "object") cur[k] = {};
       cur = cur[k];
     }
     cur[parts[parts.length - 1]] = value;
+    return true;
   }
 
   server.tool(
@@ -558,7 +562,7 @@ If alt_path is omitted, it is auto-detected via the same probe used by list_imag
             const path = it.alt_path || probe.alt_path;
             if (!/(?:^|[._])alt$/i.test(path)) { perItem.push({ element_id: it.element_id, error: `alt_path "${path}" is not an alt field` }); continue; }
             const before = path.split(".").reduce((acc: any, k: string) => (acc == null ? acc : acc[k]), node);
-            setByPath(node, path, it.alt);
+            if (!setByPath(node, path, it.alt)) { perItem.push({ element_id: it.element_id, error: `alt_path "${path}" is not an alt field` }); continue; }
             perItem.push({ element_id: it.element_id, alt_path: path, before: before == null ? "" : before, after: it.alt, _src: probe.src });
           }
 
