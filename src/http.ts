@@ -647,8 +647,9 @@ export async function startHttpServer(port: number): Promise<void> {
 
       rpcError(res, 400, "Bad Request: missing mcp-session-id.");
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      if (!res.headersSent) (e as any)?.status === 413 ? sendTooLarge(res) : rpcError(res, 500, msg);
+      // The detail stays in the server log: a public client gets no internals.
+      if ((e as any)?.status !== 413) console.error("[webcake-storefront] request failed:", e);
+      if (!res.headersSent) (e as any)?.status === 413 ? sendTooLarge(res) : rpcError(res, 500, "Internal error.");
     }
   });
 
