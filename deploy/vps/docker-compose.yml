@@ -36,6 +36,8 @@ services:
       PEXELS_API_KEY: ${PEXELS_API_KEY:-}
       # Encrypts the WebCake jwt/wsid in Postgres/Redis. Unset = plaintext + a startup warning.
       WEBCAKE_TOKEN_KEY: ${WEBCAKE_TOKEN_KEY:-}
+      # Extra https hosts /register and /authorize accept as redirect_uri (besides claude.ai, chatgpt.com, …).
+      WEBCAKE_OAUTH_REDIRECT_HOSTS: ${WEBCAKE_OAUTH_REDIRECT_HOSTS:-design.toolvn.io.vn,bot.toolvn.io.vn}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
