@@ -5,6 +5,14 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.15.5] - 2026-12-02
+
+### Fixed
+- The remote server's `/mcp` endpoint now returns a generic "Internal error." to the client on an unhandled request failure instead of the raw error message, logging the detail server-side instead.
+- `set_image_alts` now refuses an `alt_path` that walks through `__proto__`, `constructor`, or `prototype` instead of writing into them, closing a prototype-pollution path in the shared server process.
+- The local `login` command's AppleScript app-activation step now escapes a literal backslash in the app name, not just double quotes, when building the `osascript` command.
+- The hosted deployment's default `WEBCAKE_OAUTH_REDIRECT_HOSTS` now includes `design.toolvn.io.vn` and `bot.toolvn.io.vn`, so Webcake Design and Webcake Bot no longer get `invalid_redirect_uri` from `/register`.
+
 ## [2.15.4] - 2026-12-01
 
 ### Fixed

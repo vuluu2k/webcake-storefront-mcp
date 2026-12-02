@@ -5,6 +5,14 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.15.5] - 2026-12-02
+
+### Fixed
+- Endpoint `/mcp` của server từ xa nay chỉ trả về "Internal error." chung cho client khi gặp lỗi request không được xử lý, thay vì trả thẳng nội dung lỗi gốc; chi tiết lỗi được ghi log ở server.
+- `set_image_alts` nay từ chối một `alt_path` đi qua `__proto__`, `constructor` hoặc `prototype` thay vì ghi đè vào đó, bịt đường prototype pollution trong tiến trình server dùng chung.
+- Bước kích hoạt app bằng AppleScript của lệnh `login` (CLI) nay escape cả dấu backslash trong tên app, không chỉ dấu ngoặc kép, khi dựng lệnh `osascript`.
+- Danh sách `WEBCAKE_OAUTH_REDIRECT_HOSTS` mặc định của bản deploy hosted nay gồm cả `design.toolvn.io.vn` và `bot.toolvn.io.vn`, nên Webcake Design và Webcake Bot không còn bị `/register` trả về `invalid_redirect_uri`.
+
 ## [2.15.4] - 2026-12-01
 
 ### Fixed
