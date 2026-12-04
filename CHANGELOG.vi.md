@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.0] - 2026-12-04
+
+### Added
+- Luồng OAuth connector từ xa (`/register`, `/authorize`) nay cũng nhận `redirect_uri` trên `oauth-redirect.googleusercontent.com` (proxy redirect OAuth của Google) và trên `pancake.vn` cùng mọi subdomain của nó.
+
 ## [2.16.0] - 2026-12-04
 
 ### Added
