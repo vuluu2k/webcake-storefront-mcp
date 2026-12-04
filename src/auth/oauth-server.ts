@@ -419,52 +419,53 @@ export async function getClient(clientId: string | undefined | null): Promise<OA
 // ---- Authorize: park the request, then resolve it once the user logs in ----
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 
-// Whitelist host redirect đã bỏ: DCR chấp nhận mọi https, loopback http và custom scheme của app.
-// An toàn dựa vào màn hình đồng ý (hiện tên miền redirect cho người dùng) + PKCE, còn startAuthorize
-// vẫn so khớp chính xác URI đã đăng ký. Danh sách cũ giữ lại dạng comment để tham khảo.
-// const REDIRECT_HOSTS = new Set([
-//   "claude.ai",
-//   "claude.com",
-//   "chatgpt.com",
-//   "platform.openai.com",
-//   "vscode.dev",
-//   "insiders.vscode.dev",
-//   "gemini.google.com", // Gemini
-//   "chat.mistral.ai", // Le Chat (Mistral)
-//   "www.perplexity.ai", // Perplexity
-//   "perplexity.ai", // Perplexity
-//   "global.consent.azure-apim.net", // Microsoft Copilot Studio / Power Platform
-//   "oauth.pstmn.io", // Postman
-//   // Google
-//   "vertexaisearch.cloud.google.com", // Gemini Enterprise / Vertex AI Agent Builder
-//   "oauth-redirect.googleusercontent.com", // Google (Gemini OAuth redirect)
-//   // Microsoft
-//   "teams.microsoft.com", // Microsoft Teams
-//   // Agent platforms / automation
-//   "manus.im", // Manus
-//   "cloud.dify.ai", // Dify Cloud
-//   "oauth.n8n.cloud", // n8n Cloud
-//   "zapier.com", // Zapier
-//   "www.make.com", // Make
-//   "smithery.ai", // Smithery
-//   "raycast.com", // Raycast
-//   "poe.com", // Poe
-//   // Agents chạy trên máy (Claude Code, Windsurf, Cline...) đi qua loopback http://127.0.0.1 / localhost
-//   // (LOOPBACK_HOSTS) nên không cần liệt kê ở đây. Cursor KHÔNG đi qua loopback: nó dùng deep link
-//   // cursor://anysphere.cursor-mcp/oauth/callback (xem ALLOWED_APP_REDIRECTS).
-//   ...(process.env.WEBCAKE_OAUTH_REDIRECT_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
-// ]);
-//
-// // Native-app deep links allowed by exact match only.
-// const ALLOWED_APP_REDIRECTS = new Set([
-//   "cursor://anysphere.cursor-mcp/oauth/callback", // Cursor
-//   "https://tp-solar-connect.tpsolar-mcp.workers.dev/auth/external/callback", // TP Solar Connect
-// ]);
+// Whitelist host redirect: một redirect_uri mở sẽ cho phép bất kỳ ai đăng ký client rồi lừa lấy code
+// của tài khoản nạn nhân, nên DCR chỉ nhận MCP client đã biết + loopback + domain tin cậy.
+// Thêm host qua WEBCAKE_OAUTH_REDIRECT_HOSTS.
+const REDIRECT_HOSTS = new Set([
+  "claude.ai",
+  "claude.com",
+  "chatgpt.com",
+  "platform.openai.com",
+  "vscode.dev",
+  "insiders.vscode.dev",
+  "gemini.google.com", // Gemini
+  "chat.mistral.ai", // Le Chat (Mistral)
+  "www.perplexity.ai", // Perplexity
+  "perplexity.ai", // Perplexity
+  "global.consent.azure-apim.net", // Microsoft Copilot Studio / Power Platform
+  "oauth.pstmn.io", // Postman
+  // Google
+  "vertexaisearch.cloud.google.com", // Gemini Enterprise / Vertex AI Agent Builder
+  "oauth-redirect.googleusercontent.com", // Google (Gemini OAuth redirect)
+  // Microsoft
+  "teams.microsoft.com", // Microsoft Teams
+  // Agent platforms / automation
+  "manus.im", // Manus
+  "cloud.dify.ai", // Dify Cloud
+  "oauth.n8n.cloud", // n8n Cloud
+  "zapier.com", // Zapier
+  "www.make.com", // Make
+  "smithery.ai", // Smithery
+  "raycast.com", // Raycast
+  "poe.com", // Poe
+  // Agents chạy trên máy (Claude Code, Windsurf, Cline...) đi qua loopback http://127.0.0.1 / localhost
+  // (LOOPBACK_HOSTS) nên không cần liệt kê ở đây. Cursor KHÔNG đi qua loopback: nó dùng deep link
+  // cursor://anysphere.cursor-mcp/oauth/callback (xem ALLOWED_APP_REDIRECTS).
+  ...(process.env.WEBCAKE_OAUTH_REDIRECT_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
+]);
+
+// Native-app deep links allowed by exact match only.
+const ALLOWED_APP_REDIRECTS = new Set([
+  "cursor://anysphere.cursor-mcp/oauth/callback", // Cursor
+  "https://tp-solar-connect.tpsolar-mcp.workers.dev/auth/external/callback", // TP Solar Connect
+]);
 
 // Domain tin cậy: chính domain và mọi subdomain (chặn "evilpancake.vn" vì phải khớp đúng ranh giới ".").
 const TRUSTED_REDIRECT_DOMAINS = ["pancake.vn"];
 
 export function isAllowedRedirect(uri: string): boolean {
+  if (ALLOWED_APP_REDIRECTS.has(uri)) return true;
   let u: URL;
   try {
     u = new URL(uri);
@@ -472,14 +473,12 @@ export function isAllowedRedirect(uri: string): boolean {
     return false;
   }
   if (u.hash) return false;
+  if (u.protocol === "http:") return LOOPBACK_HOSTS.has(u.hostname);
   if (u.protocol === "https:") {
     const host = u.hostname.toLowerCase();
-    if (TRUSTED_REDIRECT_DOMAINS.some((d) => host === d || host.endsWith("." + d))) return true;
-    return true;
+    return REDIRECT_HOSTS.has(host) || TRUSTED_REDIRECT_DOMAINS.some((d) => host === d || host.endsWith("." + d));
   }
-  if (u.protocol === "http:") return LOOPBACK_HOSTS.has(u.hostname);
-  if (["javascript:", "data:", "vbscript:", "file:", "blob:", "about:"].includes(u.protocol)) return false;
-  return true; // custom scheme khác (cursor://, vscode://...)
+  return false;
 }
 
 /** Cookie set at /authorize and required at the callback: ties a pending request to the browser that started it. */
