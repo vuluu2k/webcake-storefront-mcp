@@ -437,6 +437,7 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 //   "oauth.pstmn.io", // Postman
 //   // Google
 //   "vertexaisearch.cloud.google.com", // Gemini Enterprise / Vertex AI Agent Builder
+//   "oauth-redirect.googleusercontent.com", // Google (Gemini OAuth redirect)
 //   // Microsoft
 //   "teams.microsoft.com", // Microsoft Teams
 //   // Agent platforms / automation
