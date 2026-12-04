@@ -250,7 +250,10 @@ const vscodeUserPath = () => join(vscodeUserDir(), "mcp.json");
 const cursorPath = () => join(HOME, ".cursor", "mcp.json");
 const windsurfPath = () => join(HOME, ".codeium", "windsurf", "mcp_config.json");
 const claudeJsonPath = () => join(HOME, ".claude.json");
-const antigravityPath = () => join(HOME, ".gemini", "antigravity", "mcp_config.json");
+const antigravityPaths = () => [
+  join(HOME, ".gemini", "config", "mcp_config.json"),
+  join(HOME, ".gemini", "antigravity", "mcp_config.json"),
+];
 const geminiPath = () => join(HOME, ".gemini", "settings.json");
 const kiroPath = () => join(HOME, ".kiro", "settings", "mcp.json");
 const clinePath = () =>
@@ -272,14 +275,18 @@ function detectIdes(): string[] {
     windsurf: join(HOME, ".codeium", "windsurf"),
     augment: vscodeUserDir(),
     codex: join(HOME, ".codex"),
-    antigravity: dirname(antigravityPath()),
+    antigravity: "", // handled in the filter below (two config dirs)
     gemini: geminiPath(),
     cline: dirname(dirname(clinePath())),
     kiro: join(HOME, ".kiro"),
     opencode: dirname(opencodePath()),
   };
   return Object.keys(marks).filter((id) =>
-    id === "claude-desktop" ? claudeDesktopPaths().some((f) => existsSync(dirname(f))) : existsSync(marks[id]) || (id === "claude-code" && hasClaudeCli()));
+    id === "claude-desktop"
+      ? claudeDesktopPaths().some((f) => existsSync(dirname(f)))
+      : id === "antigravity"
+        ? antigravityPaths().some((f) => existsSync(dirname(f)))
+        : existsSync(marks[id]) || (id === "claude-code" && hasClaudeCli()));
 }
 
 // ── per-IDE configure ────────────────────────────────────────────────────────
@@ -332,10 +339,14 @@ function configureCodexIde(launch: Launch, env: Env) {
 }
 function configureAntigravity(launch: Launch, env: Env) {
   info("Antigravity…");
-  if (mergeJson(antigravityPath(), launch, env)) {
-    ok(`Antigravity configured (${antigravityPath()})`);
-    warn("In Antigravity: Agent Manager → Manage MCP Servers → Refresh (or restart).");
+  let done = false;
+  for (const p of antigravityPaths()) {
+    if (mergeJson(p, launch, env)) {
+      ok(`Antigravity configured (${p})`);
+      done = true;
+    }
   }
+  if (done) warn("In Antigravity: Agent Manager → Manage MCP Servers → Refresh (or restart).");
 }
 function configureGemini(launch: Launch, env: Env) {
   info("Gemini CLI…");
@@ -445,7 +456,7 @@ function uninstall() {
     windsurfPath(),
     vscodeUserPath(),
     join(HOME, ".vscode", "mcp.json"), // older versions wrote here; nothing reads it
-    antigravityPath(),
+    ...antigravityPaths(),
     geminiPath(),
     clinePath(),
     kiroPath(),
