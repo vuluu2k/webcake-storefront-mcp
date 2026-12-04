@@ -447,13 +447,17 @@ const REDIRECT_HOSTS = new Set([
   "smithery.ai", // Smithery
   "raycast.com", // Raycast
   "poe.com", // Poe
-  // Agents chạy trên máy (Claude Code, Cursor, Windsurf, Cline...) đi qua loopback http://127.0.0.1 / localhost
-  // (LOOPBACK_HOSTS) nên không cần liệt kê ở đây.
+  // Agents chạy trên máy (Claude Code, Windsurf, Cline...) đi qua loopback http://127.0.0.1 / localhost
+  // (LOOPBACK_HOSTS) nên không cần liệt kê ở đây. Cursor KHÔNG đi qua loopback: nó dùng deep link
+  // cursor://anysphere.cursor-mcp/oauth/callback (xem ALLOWED_APP_REDIRECTS).
   ...(process.env.WEBCAKE_OAUTH_REDIRECT_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
 ]);
 
 // Native-app deep links allowed by exact match only.
-const ALLOWED_APP_REDIRECTS = new Set(["cursor://anysphere.cursor-mcp/oauth/callback"]);
+const ALLOWED_APP_REDIRECTS = new Set([
+  "cursor://anysphere.cursor-mcp/oauth/callback", // Cursor
+  "https://tp-solar-connect.tpsolar-mcp.workers.dev/auth/external/callback", // TP Solar Connect
+]);
 
 export function isAllowedRedirect(uri: string): boolean {
   if (ALLOWED_APP_REDIRECTS.has(uri)) return true;
