@@ -5,6 +5,14 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.16.0] - 2026-12-04
+
+### Added
+- Luồng OAuth connector từ xa (`/register`, `/authorize`) nay cũng nhận host `redirect_uri` của Gemini, Le Chat (Mistral), Perplexity, Microsoft Copilot Studio/Power Platform, Postman, Vertex AI Agent Builder, Microsoft Teams, Manus, Dify Cloud, n8n Cloud, Zapier, Make, Smithery, Raycast và Poe, cùng với deep link app gốc khớp chính xác cho Cursor và TP Solar Connect.
+
+### Fixed
+- Lệnh `install` nay phát hiện, cấu hình và gỡ config MCP của Antigravity ở cả hai đường dẫn `~/.gemini/config/mcp_config.json` và `~/.gemini/antigravity/mcp_config.json` thay vì chỉ đường dẫn thứ hai, nên người dùng ở cả hai layout Antigravity đều được đăng ký `webcake-storefront-mcp`.
+
 ## [2.15.5] - 2026-12-02
 
 ### Fixed

@@ -5,6 +5,14 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.16.0] - 2026-12-04
+
+### Added
+- The remote OAuth connector (`/register`, `/authorize`) now also accepts `redirect_uri` hosts for Gemini, Mistral's Le Chat, Perplexity, Microsoft Copilot Studio/Power Platform, Postman, Vertex AI Agent Builder, Microsoft Teams, Manus, Dify Cloud, n8n Cloud, Zapier, Make, Smithery, Raycast, and Poe, plus exact-match native-app deep links for Cursor and TP Solar Connect.
+
+### Fixed
+- The `install` command now detects, configures, and uninstalls Antigravity's MCP config at both `~/.gemini/config/mcp_config.json` and `~/.gemini/antigravity/mcp_config.json` instead of only the latter, so users on either Antigravity layout get `webcake-storefront-mcp` registered.
+
 ## [2.15.5] - 2026-12-02
 
 ### Fixed
