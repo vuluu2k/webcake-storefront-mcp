@@ -436,6 +436,7 @@ const REDIRECT_HOSTS = new Set([
   "oauth.pstmn.io", // Postman
   // Google
   "vertexaisearch.cloud.google.com", // Gemini Enterprise / Vertex AI Agent Builder
+  "oauth-redirect.googleusercontent.com", // Google (Actions / OAuth redirect proxy)
   // Microsoft
   "teams.microsoft.com", // Microsoft Teams
   // Agent platforms / automation
@@ -453,6 +454,9 @@ const REDIRECT_HOSTS = new Set([
   ...(process.env.WEBCAKE_OAUTH_REDIRECT_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
 ]);
 
+// Pancake — pancake.vn và mọi subdomain
+const REDIRECT_HOST_SUFFIXES = ["pancake.vn"];
+
 // Native-app deep links allowed by exact match only.
 const ALLOWED_APP_REDIRECTS = new Set([
   "cursor://anysphere.cursor-mcp/oauth/callback", // Cursor
@@ -468,7 +472,9 @@ export function isAllowedRedirect(uri: string): boolean {
     return false;
   }
   if (u.protocol === "http:") return LOOPBACK_HOSTS.has(u.hostname);
-  return u.protocol === "https:" && REDIRECT_HOSTS.has(u.hostname);
+  if (u.protocol !== "https:") return false;
+  const host = u.hostname.toLowerCase();
+  return REDIRECT_HOSTS.has(host) || REDIRECT_HOST_SUFFIXES.some((s) => host === s || host.endsWith("." + s));
 }
 
 /** Cookie set at /authorize and required at the callback: ties a pending request to the browser that started it. */
