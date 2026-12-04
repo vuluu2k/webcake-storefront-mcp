@@ -434,6 +434,21 @@ const REDIRECT_HOSTS = new Set([
   "perplexity.ai", // Perplexity
   "global.consent.azure-apim.net", // Microsoft Copilot Studio / Power Platform
   "oauth.pstmn.io", // Postman
+  // Google
+  "vertexaisearch.cloud.google.com", // Gemini Enterprise / Vertex AI Agent Builder
+  // Microsoft
+  "teams.microsoft.com", // Microsoft Teams
+  // Agent platforms / automation
+  "manus.im", // Manus
+  "cloud.dify.ai", // Dify Cloud
+  "oauth.n8n.cloud", // n8n Cloud
+  "zapier.com", // Zapier
+  "www.make.com", // Make
+  "smithery.ai", // Smithery
+  "raycast.com", // Raycast
+  "poe.com", // Poe
+  // Agents chạy trên máy (Claude Code, Cursor, Windsurf, Cline...) đi qua loopback http://127.0.0.1 / localhost
+  // (LOOPBACK_HOSTS) nên không cần liệt kê ở đây.
   ...(process.env.WEBCAKE_OAUTH_REDIRECT_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
 ]);
 
