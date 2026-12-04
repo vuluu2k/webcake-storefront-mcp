@@ -385,7 +385,7 @@ export async function registerClient(body: RegisterRequest): Promise<RegisterRes
     ? body.redirect_uris.filter((u): u is string => typeof u === "string" && isAllowedRedirect(u))
     : [];
   if (uris.length === 0) {
-    return { ok: false, error: "invalid_redirect_uri", error_description: "redirect_uris must be a known MCP client callback (claude.ai, chatgpt.com, …) or an http loopback URI." };
+    return { ok: false, error: "invalid_redirect_uri", error_description: "redirect_uris must be a known MCP client callback (claude.ai, chatgpt.com, gemini, perplexity, Cursor, …) or an http loopback URI." };
   }
   const client: OAuthClient = {
     client_id: token(16),
@@ -428,10 +428,20 @@ const REDIRECT_HOSTS = new Set([
   "platform.openai.com",
   "vscode.dev",
   "insiders.vscode.dev",
+  "gemini.google.com", // Gemini
+  "chat.mistral.ai", // Le Chat (Mistral)
+  "www.perplexity.ai", // Perplexity
+  "perplexity.ai", // Perplexity
+  "global.consent.azure-apim.net", // Microsoft Copilot Studio / Power Platform
+  "oauth.pstmn.io", // Postman
   ...(process.env.WEBCAKE_OAUTH_REDIRECT_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean),
 ]);
 
+// Native-app deep links allowed by exact match only.
+const ALLOWED_APP_REDIRECTS = new Set(["cursor://anysphere.cursor-mcp/oauth/callback"]);
+
 export function isAllowedRedirect(uri: string): boolean {
+  if (ALLOWED_APP_REDIRECTS.has(uri)) return true;
   let u: URL;
   try {
     u = new URL(uri);
