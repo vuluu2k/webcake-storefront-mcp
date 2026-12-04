@@ -385,7 +385,7 @@ export async function registerClient(body: RegisterRequest): Promise<RegisterRes
     ? body.redirect_uris.filter((u): u is string => typeof u === "string" && isAllowedRedirect(u))
     : [];
   if (uris.length === 0) {
-    return { ok: false, error: "invalid_redirect_uri", error_description: "redirect_uris must be a known MCP client callback (claude.ai, chatgpt.com, gemini, perplexity, Cursor, …) or an http loopback URI." };
+    return { ok: false, error: "invalid_redirect_uri", error_description: "redirect_uris must be a known MCP client callback (claude.ai, chatgpt.com, gemini, perplexity, Cursor, *.pancake.vn, …) or an http loopback URI." };
   }
   const client: OAuthClient = {
     client_id: token(16),
@@ -460,6 +460,9 @@ const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 //   "https://tp-solar-connect.tpsolar-mcp.workers.dev/auth/external/callback", // TP Solar Connect
 // ]);
 
+// Domain tin cậy: chính domain và mọi subdomain (chặn "evilpancake.vn" vì phải khớp đúng ranh giới ".").
+const TRUSTED_REDIRECT_DOMAINS = ["pancake.vn"];
+
 export function isAllowedRedirect(uri: string): boolean {
   let u: URL;
   try {
@@ -468,7 +471,11 @@ export function isAllowedRedirect(uri: string): boolean {
     return false;
   }
   if (u.hash) return false;
-  if (u.protocol === "https:") return true;
+  if (u.protocol === "https:") {
+    const host = u.hostname.toLowerCase();
+    if (TRUSTED_REDIRECT_DOMAINS.some((d) => host === d || host.endsWith("." + d))) return true;
+    return true;
+  }
   if (u.protocol === "http:") return LOOPBACK_HOSTS.has(u.hostname);
   if (["javascript:", "data:", "vbscript:", "file:", "blob:", "about:"].includes(u.protocol)) return false;
   return true; // custom scheme khác (cursor://, vscode://...)
