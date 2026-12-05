@@ -5,6 +5,12 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.1] - 2026-12-05
+
+### Fixed
+- Cookie đăng nhập đang chờ của OAuth connector từ xa (do `/authorize` set khi redirect sang trang consent) nay sống 30 phút thay vì 10 phút, nên việc đăng nhập PancakeID và chọn workspace không còn làm cookie hết hạn trước khi `/oauth/callback` chạy tới.
+- `/oauth/callback` nay redirect về `redirect_uri` của app AI kèm `error=invalid_request` (và `state` gốc, không có `code`) khi cookie đăng nhập đang chờ bị thiếu nhưng lượt `/authorize` đang chờ vẫn chưa hết hạn, thay vì hiện trang cụt "This connection was not started in this browser".
+
 ## [2.17.0] - 2026-12-04
 
 ### Added

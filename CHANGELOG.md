@@ -5,6 +5,12 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.1] - 2026-12-05
+
+### Fixed
+- The remote OAuth connector's pending-login cookie (set by `/authorize` for the consent redirect) now lives 30 minutes instead of 10, so logging into PancakeID and picking a workspace no longer expires it before `/oauth/callback` runs.
+- `/oauth/callback` now redirects back to the AI app's `redirect_uri` with `error=invalid_request` (and the original `state`, no `code`) when the pending-login cookie is missing but the pending `/authorize` request itself hasn't expired, instead of showing a dead-end "This connection was not started in this browser" page.
+
 ## [2.17.0] - 2026-12-04
 
 ### Added
