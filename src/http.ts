@@ -29,6 +29,8 @@ import {
   markJwtDead,
   pendingCookieName,
   pendingClientInfo,
+  pendingReturn,
+  PENDING_TTL,
   authServerMetadata,
   protectedResourceMetadata,
   getStore,
@@ -311,7 +313,7 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
     consent.searchParams.set("redirect_uri", `${issuer}${OAUTH_CALLBACK}`);
     consent.searchParams.set("state", result.internalState);
     const c = pendingCookie(issuer, result.internalState);
-    res.writeHead(302, { location: consent.toString(), "set-cookie": `${c.name}=1; Max-Age=600${c.attrs}` });
+    res.writeHead(302, { location: consent.toString(), "set-cookie": `${c.name}=1; Max-Age=${PENDING_TTL / 1000}${c.attrs}` });
     res.end();
     return true;
   }
@@ -350,6 +352,18 @@ async function handleOAuth(req: IncomingMessage, res: ServerResponse, path: stri
     const cookies = String(req.headers.cookie ?? "").split(/;\s*/);
     const c = state ? pendingCookie(issuer, state) : undefined;
     if (!c || !cookies.includes(`${c.name}=1`)) {
+      // Cookie expired / other tab or browser: hand the AI app an error (never a code) so it can
+      // offer Connect again, instead of stranding the user here.
+      const back = await pendingReturn(state);
+      if (back) {
+        const r = new URL(back.redirectUri);
+        r.searchParams.set("error", "invalid_request");
+        r.searchParams.set("error_description", "This connection expired or was opened in another browser. Please connect again.");
+        if (back.state) r.searchParams.set("state", back.state);
+        res.writeHead(302, { location: r.toString(), "referrer-policy": "no-referrer" });
+        res.end();
+        return true;
+      }
       htmlError(res, 400, "This connection was not started in this browser — restart it from your AI app.");
       return true;
     }

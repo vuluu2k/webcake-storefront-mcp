@@ -37,7 +37,8 @@ const TEN_MIN = 10 * 60 * 1000;
 const ACCESS_TTL = Number(process.env.WEBCAKE_OAUTH_ACCESS_TTL_MS) || 60 * 60 * 1000; // 1h
 const REFRESH_TTL = Number(process.env.WEBCAKE_OAUTH_REFRESH_TTL_MS) || 30 * 24 * 60 * 60 * 1000; // 30d
 const CODE_TTL = TEN_MIN;
-const PENDING_TTL = TEN_MIN;
+// 30 min: the user may have to log in to PancakeID (and pick a workspace) before consenting.
+export const PENDING_TTL = 30 * 60 * 1000;
 
 // Redis key prefix + TTL for the access-token cache (slightly shorter than ACCESS_TTL
 // so stale cache entries never outlive the canonical Postgres row).
@@ -401,6 +402,13 @@ export async function registerClient(body: RegisterRequest): Promise<RegisterRes
  * Who a pending /authorize belongs to, for the consent page to display. Looked up server-side by
  * `state` so the page never shows a client the link itself claims (query params are forgeable).
  */
+/** Where to send the browser back (with an error, never a code) when the callback cannot finish. */
+export async function pendingReturn(state: string | null | undefined): Promise<{ redirectUri: string; state?: string } | undefined> {
+  if (!state) return undefined;
+  const p = await (await getStore()).peekPending(state);
+  return p ? { redirectUri: p.redirect_uri, state: p.state } : undefined;
+}
+
 export async function pendingClientInfo(state: string | null | undefined): Promise<{ client_host: string; client_name?: string } | undefined> {
   if (!state) return undefined;
   const store = await getStore();
