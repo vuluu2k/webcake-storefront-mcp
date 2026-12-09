@@ -5,6 +5,11 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.3] - 2026-12-09
+
+### Fixed
+- `clone_page` now carries a row's measured desktop height over to the tablet and phone breakpoints only where the responsive probe at that breakpoint measured the row at the same height, sizing the row by its content on breakpoints where the source page actually lays it out shorter or taller instead of forcing one shared height everywhere.
+
 ## [2.17.2] - 2026-12-09
 
 ### Fixed

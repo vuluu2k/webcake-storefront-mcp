@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.3] - 2026-12-09
+
+### Fixed
+- `clone_page` nay chỉ giữ chiều cao đo được trên desktop của một hàng cho các breakpoint tablet và điện thoại khi lượt đo responsive ở đúng breakpoint đó cũng cho ra cùng chiều cao; ở breakpoint nào trang gốc thực sự bố cục thấp hơn hoặc cao hơn, hàng sẽ co giãn theo nội dung thay vì bị ép dùng chung một chiều cao.
+
 ## [2.17.2] - 2026-12-09
 
 ### Fixed
