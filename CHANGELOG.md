@@ -5,6 +5,20 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.4] - 2026-12-09
+
+### Fixed
+- `clone_page` now runs an element that spans the source page's full width (a banner, header bar, or two side-by-side pictures) edge to edge across the section's margin columns instead of confining it to the centered content column, and turns any inset inside it (e.g. a logo sitting 48px from the edge) into per-breakpoint padding on the inner box or row.
+- `clone_page` now turns the gap between two source sections into a spacer on whichever plain section sits next to the painted one — with its own top and bottom amount — instead of forcing one shared top/bottom padding that made a painted card swallow the surrounding whitespace, and now clones a painted card narrower than the page as a full-width plain section containing a box that carries the paint, corners, and padding.
+- `clone_page`'s section spacer rows now shrink to ¾ height on tablet and ½ on phone instead of staying desktop-sized, and a breakpoint's own measured row heights now cascade from the next-wider breakpoint instead of always resetting to the desktop base.
+- `clone_page` now flattens a [[heading, tabs], "see all" link] row into one row (heading, tabs, link) before layout, so on phone the heading takes its own line and the tabs/link share the line below instead of splitting evenly into mismatched columns.
+- `clone_page`'s slide detection now only drops a slide-sized element when it sits centered outside the clipping box, so a multi-slide-wide carousel track is no longer dropped as a single oversized slide, and a lone decorative element poking past the edge no longer turns an ordinary row into a carousel.
+- `clone_page` now recognizes a padding-bottom used to hold an image's aspect ratio and converts it to a native `style.aspectRatio` instead of cloning it as literal padding (e.g. 715px).
+- `clone_page` now keeps a bento layout (one tall tile beside two stacked tiles) as its own picture layout instead of turning it into a `grid-category` list, and no longer collapses a stack of two picture tiles into a single list card.
+- `clone_page` now carries each image's measured aspect ratio, and for a small fixed-size image like a logo or badge, its measured tablet/phone size, per breakpoint, instead of letting it stretch to the source file's native ratio or keep its desktop size on narrower screens.
+- `clone_page` now turns a strip of small tiles that can't fit on phone into a horizontally scrollable row (`specials.custom_css`) instead of stacking it three or more rows deep.
+- `clone_page` now assigns the source page's own typeface to cloned text when it is a Google Font the storefront renderer can load, instead of always falling back to the site's theme font and risking labels wrapping differently.
+
 ## [2.17.3] - 2026-12-09
 
 ### Fixed

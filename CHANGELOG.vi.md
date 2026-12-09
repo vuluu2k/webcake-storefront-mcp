@@ -5,6 +5,20 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.4] - 2026-12-09
+
+### Fixed
+- `clone_page` nay chạy tràn viền qua cột lề của section đối với phần tử phủ cả bề ngang trang gốc (banner, thanh header, 2 ảnh cạnh nhau) thay vì gói gọn trong cột nội dung giữa trang, và chuyển lề trong của phần tử đó (ví dụ logo cách mép 48px) thành padding của hộp/hàng bên trong, theo từng breakpoint.
+- `clone_page` nay chuyển khoảng trống giữa hai section trong trang gốc thành spacer của section trơn nằm cạnh section có nền — với lượng riêng cho từng phía trên/dưới — thay vì ép dùng chung một khoảng padding trên/dưới khiến thẻ có nền nuốt luôn khoảng trắng xung quanh; thẻ có nền hẹp hơn trang giờ được clone thành một section trơn full width chứa một hộp mang nền, bo góc và padding của thẻ đó.
+- Hàng đệm (spacer row) của section trong `clone_page` nay co còn ¾ chiều cao trên tablet và ½ trên điện thoại thay vì giữ nguyên kích thước desktop; chiều cao hàng đo riêng ở một breakpoint nay kế thừa từ breakpoint rộng hơn kề đó thay vì luôn quay về giá trị gốc desktop.
+- `clone_page` nay làm phẳng hàng [[tiêu đề, tab], "Xem tất cả"] thành một hàng (tiêu đề, tab, link) trước khi dựng layout, để trên điện thoại tiêu đề chiếm một dòng riêng còn tab và link dùng chung dòng dưới, thay vì bị chia đều thành các cột lệch nhau.
+- Việc nhận diện slide của `clone_page` nay chỉ loại một phần tử cỡ một slide khi tâm của nó nằm ngoài khung clip, nên track carousel rộng nhiều slide (Owl/Slick) không còn bị loại nhầm thành một slide khổng lồ, và một mảnh trang trí lẻ loi thò ra mép không còn biến cả hàng thường thành carousel.
+- `clone_page` nay nhận ra padding-bottom dùng để giữ tỉ lệ khung ảnh và chuyển nó thành `style.aspectRatio` gốc, thay vì clone thành giá trị padding cứng (ví dụ 715px).
+- `clone_page` nay giữ bố cục bento (một ô cao đứng cạnh hai ô chồng nhau) đúng dạng ảnh ghép của nó, thay vì biến thành danh sách `grid-category`, và không còn gộp một cột gồm hai ô ảnh chồng nhau thành một card danh sách duy nhất.
+- `clone_page` nay mang theo tỉ lệ khung đo được của mỗi ảnh, và với ảnh kích thước cố định nhỏ như logo/huy hiệu, mang theo kích thước đo được trên tablet/điện thoại, theo từng breakpoint, thay vì để ảnh kéo giãn theo tỉ lệ file gốc hoặc giữ kích thước desktop trên màn hình hẹp.
+- `clone_page` nay biến một dải ô nhỏ không thể vừa màn hình điện thoại thành một hàng cuộn ngang được (`specials.custom_css`) thay vì xếp thành 3 hàng trở lên.
+- `clone_page` nay gán đúng font chữ của trang gốc cho chữ được clone khi đó là một Google Font mà trình render của storefront nạp được, thay vì luôn dùng font theme của site khiến nhãn chữ xuống dòng khác với bản gốc.
+
 ## [2.17.3] - 2026-12-09
 
 ### Fixed
