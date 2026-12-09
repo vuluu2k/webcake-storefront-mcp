@@ -246,6 +246,8 @@ interface RowOpts {
   hug?: boolean;
   /** Minimum height (px) of the row while it stays one row (default 50): a 32px bar keeps 32px. */
   rowMin?: number;
+  /** Per-breakpoint override of rowMin (e.g. { bp3: 0, bp4: 0 } where the phone didn't measure the same height). */
+  rowMinBp?: Record<string, number>;
 }
 const rowTrack = (meta: any) => (meta?.rowMin != null ? { unit: "min/max", min: { unit: "px", absValue: meta.rowMin }, max: { unit: "max-c" } } : ROW_PLACEHOLDER_ROW());
 
@@ -267,7 +269,7 @@ export function rowChildren(container: any, children: any[], opts: RowOpts = {})
   const collapse = { ...ROW_COLLAPSE_DEFAULT, ...(opts.collapse || {}) };
   const columnGap = opts.columnGap ?? 24;
   const rowGap = opts.rowGap ?? 24;
-  const meta = { cols, count: children.length, collapse, columnGap, rowGap, ...(opts.hug ? { hug: true } : {}), ...(opts.rowMin != null ? { rowMin: Math.max(0, Math.round(opts.rowMin)) } : {}) };
+  const meta = { cols, count: children.length, collapse, columnGap, rowGap, ...(opts.hug ? { hug: true } : {}), ...(opts.rowMin != null ? { rowMin: Math.max(0, Math.round(opts.rowMin)) } : {}), ...(opts.rowMinBp ? { rowMinBp: opts.rowMinBp } : {}) };
 
   container.runtime = container.runtime || {};
   container.runtime.config = {
@@ -412,6 +414,7 @@ export function buildFromSpec(spec: any) {
         collapse: spec.collapse,
         hug: spec.hug,
         rowMin: spec.rowMin,
+        rowMinBp: spec.rowMinBp,
       });
     } else {
       stackChildren(node, kids, { rowGap: spec.rowGap, autoRows: spec.autoRows });
@@ -1040,7 +1043,7 @@ function expandNodeToBreakpoints(node: any, site: Record<string, [number, number
             ? clone(count === rowMeta.cols ? base : shown.map((i: number) => base[i]))
             : Array.from({ length: k }, () => (rowMeta.hug ? { unit: "max-c" } : { unit: "fr", value: 1 }));
         // A measured row wraps into content-sized rows (no 50px floor under a 20px link).
-        config.rows = Array.from({ length: nrows }, () => (nrows === 1 ? rowTrack(rowMeta) : rowTrack(rowMeta.rowMin != null ? { rowMin: 0 } : undefined)));
+        config.rows = Array.from({ length: nrows }, () => (nrows === 1 ? rowTrack(rowMeta.rowMin != null ? { rowMin: rowMeta.rowMinBp?.[bp] ?? rowMeta.rowMin } : undefined) : rowTrack(rowMeta.rowMin != null ? { rowMin: 0 } : undefined)));
         config.grid = `${k}x${nrows}`;
         config.heightUnit = config.heightUnit || "auto";
       }

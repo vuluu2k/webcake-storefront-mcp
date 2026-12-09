@@ -1168,6 +1168,16 @@ const LISTS: Record<string, (n: any, c: Ctx) => any> = { products: productList, 
 /** Rows up to this tall (bars, menus, a heading beside its link) keep their measured height; taller
  *  ones (split heroes, cards) size by their content, which may differ from the source's. */
 const ROW_MIN_MAX = 160;
+/** The measured row height holds on tablet/phone only where the probe there measured the same
+ *  height; elsewhere the row sizes by its content (0 = no floor). */
+function rowMinAt(n: any, c: Ctx, h: number): Record<string, number> | undefined {
+  const out: Record<string, number> = {};
+  for (const bp of ["bp3", "bp4"]) {
+    const v = n.key ? c.view?.[bp]?.[n.key] : undefined;
+    if (!Array.isArray(v) || Math.abs(v[3] - h) > 4) out[bp] = 0;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 /** Where a row's child sits vertically in the row (its top `top`, height `h`): centred or at the
  *  bottom as constraintY; undefined = at the top (the builder default) or filling the row. */
 export function vAlign(k: any, top: number, h: number): string[] | undefined {
@@ -1593,7 +1603,7 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         const responsive = Object.keys(bp(24)).length ? { bp3: { config: bp(24) }, bp4: { config: bp(16) } } : undefined;
         return {
           type: "container", layout: "row", columnGap: gap, colWidths, ...(cluster ? { hug: true } : {}), ...(collapse ? { collapse } : {}),
-          ...(rowH > 0 && rowH <= ROW_MIN_MAX ? { rowMin: rowH } : {}),
+          ...(rowH > 0 && rowH <= ROW_MIN_MAX ? { rowMin: rowH, rowMinBp: rowMinAt(n, c, rowH) } : {}),
           children: keep.map(([k]) => k), opts: { align: alignIn(span, area), config: rowShare, ...(responsive ? { responsive } : {}) },
         };
       }
