@@ -5,6 +5,20 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.2] - 2026-12-09
+
+### Fixed
+- `clone_page` now lays a picture and whatever is painted on it (a banner caption, a hero overlay, a card badge) into a single grid cell, placing each layer on top by constraint + margin instead of flattening the overlap into the wrong stacking order.
+- `clone_page` now keeps a row's measured height and each child's measured vertical alignment (centered or bottom-aligned) instead of forcing every row to the builder's 50px default row height.
+- `clone_page` now turns a wide space-between gap into an `fr` grid track plus the real `columnGap` instead of emitting one oversized `columnGap`.
+- `clone_page` now clones a label next to its own arrow or icon (e.g. "Xem tất cả ↗") as one row instead of two overlapping columns.
+- `clone_page` now collapses a grid of repeating rows (an icon grid, a logo wall, a link grid) into one row container that wraps, instead of a stack of separate row containers.
+- `clone_page` now keeps small tiles (story circles, logos, swatches) at their measured pixel size and wraps them to fit the screen on phones instead of stretching one tile per line.
+- `clone_page` now folds a magnifying-glass icon drawn over a search box into that `input-search` element's own icon settings instead of cloning it as a separate floating image.
+- `clone_page` now clones a header pinned to the top of the source page by setting `runtime.config.position` to `sticky` (`stickyPosition: "autotop"`) on the section itself instead of producing a plain, non-sticky section.
+- `clone_page` now preserves clamped text (`-webkit-line-clamp`) as the native `style.lineClamp`, and falls back to `specials.custom_css` for gradient-filled text and off-center image crops (`object-position`), both of which were previously dropped.
+- A page or section write where a `text`, `button`, `image`, or container node is missing its `specials` object no longer blanks every other text element in that section in the editor; `repairSource` now fills the missing `specials` with `{}`.
+
 ## [2.17.1] - 2026-12-05
 
 ### Fixed

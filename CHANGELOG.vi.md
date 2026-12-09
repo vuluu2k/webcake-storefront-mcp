@@ -5,6 +5,20 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.2] - 2026-12-09
+
+### Fixed
+- `clone_page` nay đặt một ảnh và những gì được vẽ chồng lên nó (chữ caption trên banner, lớp phủ hero, badge trên card) vào chung một ô lưới, xếp từng lớp lên trên bằng constraint + margin thay vì làm phẳng phần chồng lên thành sai thứ tự xếp lớp.
+- `clone_page` nay giữ chiều cao đo được của hàng và vị trí căn dọc đo được của từng phần tử con (căn giữa hoặc căn đáy) thay vì ép mọi hàng về chiều cao mặc định 50px của builder.
+- `clone_page` nay chuyển một khoảng trống lớn kiểu space-between thành cột `fr` cộng với `columnGap` thật, thay vì xuất ra một `columnGap` khổng lồ.
+- `clone_page` nay clone một nhãn đứng cạnh mũi tên/icon của chính nó (ví dụ "Xem tất cả ↗") thành một hàng duy nhất thay vì hai cột chồng lên nhau.
+- `clone_page` nay gộp một lưới gồm các hàng lặp lại (lưới icon, dải logo, lưới link) thành một container hàng tự xuống dòng, thay vì một chuỗi container hàng riêng lẻ.
+- `clone_page` nay giữ các ô nhỏ (vòng story, logo, mẫu màu) ở đúng kích thước pixel đã đo và tự xuống dòng vừa màn hình trên điện thoại, thay vì kéo giãn mỗi dòng một ô.
+- `clone_page` nay gộp icon kính lúp vẽ chồng lên ô tìm kiếm vào đúng các thiết lập icon của phần tử `input-search`, thay vì clone nó thành một ảnh nổi riêng.
+- `clone_page` nay clone một header dính ở đầu trang gốc bằng cách đặt `runtime.config.position` thành `sticky` (`stickyPosition: "autotop"`) ngay trên section đó, thay vì tạo ra một section bình thường, không sticky.
+- `clone_page` nay giữ chữ bị cắt dòng (`-webkit-line-clamp`) bằng thuộc tính gốc `style.lineClamp`, và dùng `specials.custom_css` cho chữ tô gradient cùng ảnh crop lệch tâm (`object-position`) — hai trường hợp trước đây bị bỏ qua.
+- Khi lưu trang/section mà một phần tử `text`, `button`, `image` hoặc container thiếu object `specials`, editor không còn làm trắng mọi chữ khác trong section đó nữa; `repairSource` nay tự điền `specials` còn thiếu bằng `{}`.
+
 ## [2.17.1] - 2026-12-05
 
 ### Fixed
