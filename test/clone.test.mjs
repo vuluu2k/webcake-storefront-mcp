@@ -495,3 +495,142 @@ test("clone link: lọc tag của collection, /blog/<danh mục> Webcake, anchor
   assert.match(byText("tìm").specials.text, /href="\/tim\?q=%22ao%22"/);
   assert.equal(byText("Mobile")?.events?.[0]?.link_target, "/products/m1");
 });
+
+test("clone: thanh mỏng giữ chiều cao đo được, chữ menu căn giữa dọc, kính lúp vào ô tìm kiếm, dải ô nhỏ xuống dòng giữ px", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const { repairSource } = await import("../dist/builder/repair.js");
+  const tile = (x) => ({ k: "box", x, y: 200, w: 64, h: 64, style: { radius: 999, bgImage: `https://example.com/${x}.jpg` }, pad: { t: 0, r: 0, b: 0, l: 0 } });
+  const snap = {
+    url: "https://example.com/", viewport: { w: 1440, h: 900 }, pageBg: "rgb(255, 255, 255)", textTotal: 40,
+    sections: [
+      { k: "section", x: 0, y: 0, w: 1440, h: 32, style: { bg: "rgb(68, 68, 68)" }, pad: { t: 0, r: 0, b: 0, l: 0 },
+        content: { k: "group", dir: "row", gap: 600, x: 48, y: 0, w: 1344, h: 32, kids: [
+          T(48, 8, 80, 16, "Về chúng tôi"),
+          { k: "group", dir: "row", gap: 16, x: 1100, y: 0, w: 292, h: 32, kids: [T(1100, 8, 60, 16, "Cửa hàng"), T(1176, 8, 70, 16, "Tin tức")] },
+        ] } },
+      { k: "section", x: 0, y: 32, w: 1440, h: 68, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 },
+        content: { k: "group", dir: "row", gap: 40, x: 48, y: 32, w: 1344, h: 68, kids: [
+          { k: "image", x: 48, y: 41, w: 90, h: 51, src: "https://example.com/logo.png" },
+          T(400, 56, 60, 20, "NAM"),
+          { k: "group", dir: "col", gap: 0, x: 1000, y: 42, w: 280, h: 48, kids: [
+            { k: "search", x: 1000, y: 42, w: 280, h: 48, placeholder: "Tìm kiếm…", style: { radius: 999 } },
+            { k: "icon", x: 1250, y: 56, w: 20, h: 20, svg: "<svg></svg>", color: "rgb(0, 0, 0)" },
+          ] },
+        ] } },
+      { k: "section", x: 0, y: 180, w: 1440, h: 104, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 },
+        content: { k: "group", dir: "row", gap: 24, x: 400, y: 200, w: 640, h: 64, kids: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => tile(400 + i * 88)) } },
+    ],
+  };
+  const { source } = snapshotToSource(snap);
+  finalizeForRender(source);
+  const all = [];
+  walk(source, (n) => (all.push(n), true));
+  const rowsOf = (n) => n.bp1.config.rows.map((r) => r.min?.absValue);
+  // The 32px bar is 32 tall (not the 50px default row), its words centred in it.
+  const bar = source.sections[0].children[0];
+  assert.deepEqual(rowsOf(bar), [32]);
+  const nam = all.find((n) => n.specials?.text === "NAM");
+  assert.deepEqual(nam.bp1.config.constraintY, ["centerTop"]);
+  assert.deepEqual(all.find((n) => n.specials?.text === "Cửa hàng").bp1.config.constraintY, ["centerTop"]);
+  // The magnifier is the search box's own icon, not a picture under the box.
+  const search = all.find((n) => n.type === "input-search");
+  assert.equal(search.specials.showIcon, true);
+  assert.equal(search.bp1.config.iconAlign, "right");
+  assert.equal(all.filter((n) => n.type === "image").length, 1, "only the logo is a picture");
+  // The tile strip keeps 64px tiles and wraps as many as fit on a phone, not one stretched tile per line.
+  const strip = source.sections[2].children[0];
+  assert.equal(strip.children[0].bp4.config.widthUnit, "px");
+  assert.ok(strip.bp4.config.columns.length >= 4, `phone shows ${strip.bp4.config.columns.length} tiles per line`);
+  // Every node keeps a specials object (the editor shows no text in a section without one).
+  for (const s of source.sections) delete s.specials;
+  repairSource(source);
+  assert.ok(all.every((n) => n.specials && typeof n.specials === "object"));
+});
+
+test("clone: lưới CSS gốc — ảnh + chữ chồng cùng ô, khoảng trống space-between thành cột fr, nhãn + mũi tên một dòng, hàng thẳng cột thành một lưới", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const pic = { k: "image", key: "0/1/0", x: 0, y: 100, w: 720, h: 448, src: "https://example.com/banner.jpg", fit: "cover" };
+  const scrim = { k: "box", key: "0/1/1", x: 0, y: 100, w: 720, h: 448, style: { gradient: "linear-gradient(transparent, rgba(0, 0, 0, 0.5))" } };
+  const caption = { k: "group", dir: "col", gap: 8, x: 60, y: 436, w: 111, h: 74, kids: [T(60, 436, 111, 40, "Đồ nam"), T(60, 486, 80, 24, "Mua ngay")] };
+  const layer = { k: "box", layer: true, back: pic, x: 0, y: 100, w: 720, h: 448, style: { bgImage: pic.src }, pad: { t: 336, r: 549, b: 38, l: 60 },
+    content: { k: "box", layer: true, back: scrim, x: 0, y: 100, w: 720, h: 448, style: scrim.style, pad: { t: 336, r: 549, b: 38, l: 60 }, content: caption } };
+  const cell = (x, y) => ({ k: "image", x, y, w: 200, h: 40, src: `https://example.com/${x}-${y}.png` });
+  const snap = {
+    url: "https://example.com/", viewport: { w: 1440, h: 900 }, pageBg: "rgb(255, 255, 255)", textTotal: 60,
+    sections: [
+      { k: "section", x: 0, y: 0, w: 1440, h: 76, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 },
+        content: { k: "group", dir: "row", gap: 796, x: 60, y: 0, w: 1320, h: 76, kids: [
+          T(60, 0, 300, 76, "Mới về"),
+          { k: "group", dir: "col", gap: 0, x: 1239, y: 30, w: 141, h: 41, kids: [T(1239, 30, 141, 24, "Xem tất cả"), { k: "icon", x: 1340, y: 30, w: 24, h: 24, svg: "<svg></svg>" }] },
+        ] } },
+      { k: "section", x: 0, y: 100, w: 1440, h: 448, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 }, content: layer },
+      { k: "section", x: 0, y: 600, w: 1440, h: 120, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 },
+        content: { k: "group", dir: "col", gap: 20, x: 100, y: 600, w: 840, h: 100, kids: [0, 1].map((r) => ({ k: "group", dir: "row", gap: 120, x: 100, y: 600 + r * 60, w: 840, h: 40, kids: [100, 420, 740].map((x) => cell(x, 600 + r * 60)) })) } },
+    ],
+    probes: { bp4: { width: 390, view: { "0/1/0": [0, 100, 390, 300, 0], "0/1/1": [0, 100, 390, 300, 0] } } },
+  };
+  const { source } = snapshotToSource(snap);
+  finalizeForRender(source);
+  const all = [];
+  walk(source, (n) => (all.push(n), true));
+  const byText = (t) => all.find((n) => n.specials?.text === t);
+  // Heading + "Xem tất cả ↗": the free space is an fr track, the gutter stays small, the link sits right.
+  const head = source.sections[0].children[0];
+  assert.ok(head.bp1.config.columnGap <= 24, `columnGap ${head.bp1.config.columnGap}`);
+  const link = head.children[1];
+  assert.deepEqual(link.bp1.config.constraintX, ["right"]);
+  assert.equal(link.bp1.config.columns.length, 2, "label and arrow side by side");
+  assert.equal(byText("Xem tất cả").bp1.config.columnStart, 1);
+  // Banner: picture, scrim and caption share ONE cell; the caption is placed by constraint + margin.
+  const ov = source.sections[1].children[0];
+  assert.deepEqual(ov.bp1.config.columns.length, 1);
+  assert.deepEqual(ov.children.map((k) => [k.type, k.bp1.config.rowStart, k.bp1.config.columnStart]), [["image", 1, 1], ["rectangle", 1, 1], ["container", 1, 1]]);
+  assert.equal(ov.bp1.style.padding, undefined, "no padding pushing the caption into place");
+  const cap = ov.children[2];
+  assert.deepEqual(cap.bp1.config.constraintX, ["left"]);
+  assert.equal(cap.bp1.config.relLeft, +(60 / 720 * 100).toFixed(2));
+  assert.deepEqual(cap.bp1.config.constraintY, ["bottom"]);
+  assert.equal(cap.bp1.config.absBottom, 38);
+  assert.equal(ov.children[0].bp4.style.height, 300, "the picture takes the phone's measured height");
+  assert.deepEqual(ov.children[1].bp1.config.constraintY, ["top", "bottom"]);
+  // Two lined-up rows of three → one container: 3 columns, 2 rows, not a stack of row containers.
+  const grid = source.sections[2].children[0];
+  assert.equal(grid.children.length, 6);
+  assert.equal(grid.bp1.config.columns.length, 3);
+  assert.equal(grid.bp1.config.rows.length, 2);
+  assert.deepEqual(grid.children.map((k) => k.bp1.config.rowStart), [1, 1, 1, 2, 2, 2]);
+});
+
+test("clone: dải logo space-between không bị căn giữa trên desktop, cột đo được thắng; kính lúp trong wrapper không sửa snapshot; header dính → section sticky", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const logo = (x) => ({ k: "image", key: `1/0/${x}`, x, y: 200, w: 100, h: 40, src: `https://example.com/${x}.png` });
+  const search = { k: "search", x: 1000, y: 20, w: 280, h: 40, placeholder: "Tìm", style: {} };
+  const snap = {
+    url: "https://example.com/", viewport: { w: 1440, h: 900 }, pageBg: "rgb(255, 255, 255)", textTotal: 10,
+    sections: [
+      { k: "section", x: 0, y: 0, w: 1440, h: 80, sticky: true, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 },
+        content: { k: "group", dir: "row", gap: 40, x: 48, y: 20, w: 1344, h: 40, kids: [
+          T(48, 28, 80, 24, "Brand"),
+          { k: "group", dir: "col", gap: 0, x: 1000, y: 20, w: 280, h: 40, kids: [search] },
+          { k: "icon", x: 1250, y: 30, w: 20, h: 20, svg: "<svg></svg>" },
+        ] } },
+      { k: "section", key: "1", x: 0, y: 180, w: 1440, h: 80, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 },
+        content: { k: "group", key: "1/0", dir: "row", gap: 300, x: 60, y: 200, w: 1300, h: 40, kids: [60, 460, 860, 1260].map(logo) } },
+    ],
+    probes: { bp3: { width: 768, columns: { "1/0": 2 } } },
+  };
+  const before = JSON.stringify(snap);
+  const { source } = snapshotToSource(snap);
+  assert.equal(JSON.stringify(snap), before, "the snapshot is not changed");
+  finalizeForRender(source);
+  const all = [];
+  walk(source, (n) => (all.push(n), true));
+  const s = all.find((n) => n.type === "input-search");
+  assert.equal(s.specials.showIcon, true);
+  assert.equal(all.filter((n) => n.type === "image").length, 4, "the magnifier is the search box's icon");
+  assert.equal(source.sections[0].bp1.config.position, "sticky");
+  const strip = source.sections[1].children[0];
+  assert.notDeepEqual(strip.children[0].bp1.config.constraintX, ["centerLeft"], "desktop logos keep their place");
+  assert.deepEqual(strip.children[0].bp4.config.constraintX, ["centerLeft"]);
+  assert.equal(strip.bp3.config.columns.length, 2, "the measured tablet columns win");
+});

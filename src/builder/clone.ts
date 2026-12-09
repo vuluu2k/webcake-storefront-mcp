@@ -105,6 +105,8 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     if (s.letterSpacing !== "normal") o.letterSpacing = s.letterSpacing;
     if (s.textTransform !== "none") o.textTransform = s.textTransform;
     if (s.fontStyle !== "normal") o.fontStyle = s.fontStyle;
+    if (+s.webkitLineClamp > 0) o.clamp = +s.webkitLineClamp;
+    if (/text/.test(s.webkitBackgroundClip || s.backgroundClip || "") && /gradient/.test(s.backgroundImage)) o.textGradient = s.backgroundImage;
     if (s.textDecorationLine && s.textDecorationLine !== "none") o.textDecoration = s.textDecorationLine; // a struck old price
     o.fontFamily = s.fontFamily.split(",")[0].replace(/["']/g, "").trim();
     return o;
@@ -238,8 +240,9 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       const y = Math.min(...top.map((k) => k.y));
       const x2 = Math.max(...top.map((k) => k.x + k.w));
       const y2 = Math.max(...top.map((k) => k.y + k.h));
+      // `layer` + `back`: the converter lays the picture and what sits on it in ONE grid cell.
       const layer = {
-        k: "box", x: back.x, y: back.y, w: back.w, h: back.h,
+        k: "box", layer: true, back, x: back.x, y: back.y, w: back.w, h: back.h,
         style: back.k === "image" ? { bgImage: back.src, radius: back.radius } : back.style,
         pad: { t: Math.max(0, y - back.y), r: Math.max(0, back.x + back.w - x2), b: Math.max(0, back.y + back.h - y2), l: Math.max(0, x - back.x) },
         content: top.length === 1 ? top[0] : arrange(top, { x, y, w: x2 - x, h: y2 - y }),
@@ -337,7 +340,7 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       const cands = img ? [img.currentSrc, img.getAttribute("src"), img.dataset.src, img.dataset.lazySrc, img.dataset.original, set(img.getAttribute("srcset") || img.dataset.srcset), set(el.querySelector?.("source")?.getAttribute("srcset"))] : [];
       const src = cands.find((u) => u && !/^data:/.test(u)) || cands.find(Boolean);
       if (!src) return (skip("image without src"), null);
-      return { k: "image", ...r, src: abs(src), alt: img.alt || "", radius: px(s.borderTopLeftRadius) || undefined, fit: s.objectFit };
+      return { k: "image", ...r, src: abs(src), alt: img.alt || "", radius: px(s.borderTopLeftRadius) || undefined, fit: s.objectFit, ...(s.objectPosition && s.objectPosition !== "50% 50%" ? { pos: s.objectPosition } : {}) };
     }
     if (t === "SVG") {
       const html = el.outerHTML;
@@ -394,8 +397,18 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       if (tr.width > 0) {
         const tx = Math.round(tr.left + window.scrollX);
         if (!painted(b) && tr.width < r.w - 4 && tx >= r.x - 1) Object.assign(n, { x: tx, w: Math.round(tr.width) });
+        const ty = Math.round(tr.top + window.scrollY);
         const bottom = Math.round(tr.bottom + window.scrollY);
-        if (s.overflow === "visible" && bottom > r.y + r.h + 2) n.h = bottom - r.y;
+        // A menu link as tall as its bar: where the words sit (centred, at the bottom…) is the layout.
+        // The glyph box is shorter than the line box by the leading: only a box taller than its
+        // line boxes moves, and it keeps whole line boxes (half-leading added back).
+        const lh = parseFloat(s.lineHeight) || px(s.fontSize) * 1.2;
+        const lines = Math.max(1, Math.round(tr.height / lh));
+        if (!painted(b) && tr.height > 0 && r.h - lines * lh > 4 && ty >= r.y - 1) {
+          const h = Math.round(lines * lh);
+          Object.assign(n, { y: Math.round(ty + tr.height / 2 - h / 2), h });
+        }
+        else if (s.overflow === "visible" && bottom > r.y + r.h + 2) n.h = bottom - r.y;
       }
       return painted(b) ? { k: "box", ...r, style: b, pad: pads(s), content: n } : n;
     }
@@ -851,7 +864,7 @@ function viewLayers(n: any, c: Ctx) {
     if (now !== hidden) set(bp, "config", "isHidden", (hidden = now));
     if (!Array.isArray(v) || v.length < 5) continue;
     if ((n.k === "text" || n.k === "button") && fs && v[4] && v[4] !== fs) set(bp, "style", "fontSize", `${(fs = v[4])}px`);
-    if (n.k === "image" && v[2] >= PROBE_WIDTHS[bp] * 0.9 && v[3] > 0 && Math.abs(v[3] - h) > 4) set(bp, "style", "height", (h = v[3]));
+    if (n.k === "image" && (n.cover || v[2] >= PROBE_WIDTHS[bp] * 0.9) && v[3] > 0 && Math.abs(v[3] - h) > 4) set(bp, "style", "height", (h = v[3]));
     // Art direction: another picture with another shape here (config.src per breakpoint = the
     // storefront's <picture> sources). A mere resolution variant (same shape) is not worth a copy.
     const ratio = n.w / Math.max(1, n.h);
@@ -1151,6 +1164,154 @@ function productList(n: any, c: Ctx): any {
 }
 
 const LISTS: Record<string, (n: any, c: Ctx) => any> = { products: productList, categories: categoryList, posts: postList };
+
+/** Rows up to this tall (bars, menus, a heading beside its link) keep their measured height; taller
+ *  ones (split heroes, cards) size by their content, which may differ from the source's. */
+const ROW_MIN_MAX = 160;
+/** Where a row's child sits vertically in the row (its top `top`, height `h`): centred or at the
+ *  bottom as constraintY; undefined = at the top (the builder default) or filling the row. */
+export function vAlign(k: any, top: number, h: number): string[] | undefined {
+  const above = k.y - top;
+  const below = top + h - (k.y + k.h);
+  if (above + below <= 4) return undefined;
+  if (Math.abs(above - below) <= Math.max(3, (above + below) * 0.25)) return ["centerTop"];
+  return below < above && below <= 4 ? ["bottom"] : undefined;
+}
+/** A small icon drawn over a search box is the box's own magnifier: the input-search shows it
+ *  (showIcon, on the side it sat), instead of a loose picture stacked under the box. The box may sit
+ *  in a sibling wrapper; the snapshot is not changed (copies along the path to the box). */
+function foldSearchIcons(kids: any[]): any[] {
+  const found = (k: any) => (k?.k === "search" ? k : k ? parts(k).find((p) => p.k === "search") : undefined);
+  const boxes = kids.map(found).filter(Boolean);
+  if (!boxes.length) return kids;
+  const icons = new Map<any, any>();
+  const rest = kids.filter((k) => {
+    if (!k || (k.k !== "icon" && k.k !== "image") || k.w > 40 || k.h > 40) return true;
+    const cx = k.x + k.w / 2;
+    const cy = k.y + k.h / 2;
+    const s = boxes.find((b) => cx > b.x && cx < b.x + b.w && cy > b.y && cy < b.y + b.h);
+    if (!s || icons.has(s)) return true;
+    icons.set(s, { align: cx > s.x + s.w / 2 ? "right" : "left", size: Math.max(k.w, k.h), ...(k.color ? { color: k.color } : {}) });
+    return false;
+  });
+  if (!icons.size) return kids;
+  const swap = (n: any): any => {
+    if (!n || typeof n !== "object") return n;
+    if (icons.has(n)) return { ...n, icon: icons.get(n) };
+    const out = { ...n };
+    if (n.content) out.content = swap(n.content);
+    if (n.body) out.body = swap(n.body);
+    if (n.kids) out.kids = n.kids.map(swap);
+    return out;
+  };
+  return rest.map((k) => (found(k) && icons.has(found(k)) ? swap(k) : k));
+}
+/** Rows whose items line up in columns (an icon grid, a logo wall, a link grid built row by row)
+ *  → ONE row group that wraps every `wrap` items: the grid's own columns and rows, not a stack of
+ *  row containers. Undefined when the column is not such a grid. */
+function lineUp(n: any): any {
+  const rs = n?.k === "group" && n.dir === "col" ? n.kids || [] : [];
+  const k0 = rs[0]?.kids || [];
+  const lined = (r: any, i: number) => r?.k === "group" && r.dir === "row" && !r.slider && !r.mobileOnly && r.kids?.length >= 1 && (i === rs.length - 1 ? r.kids.length <= k0.length : r.kids.length === k0.length) && r.kids.every((k: any, j: number) => !k.mobileOnly && k.k === k0[j].k && Math.abs(k.x - k0[j].x) <= 4 && Math.abs(k.w - k0[j].w) <= 8 && Math.abs(k.h - k0[j].h) <= Math.max(8, k0[j].h * 0.25));
+  // Alike rows only: product cards above a feature row of the same widths are two things.
+  if (rs.length < 2 || k0.length < 2 || !rs.every(lined) || !rs.every((r: any) => rowKind(r) === rowKind(rs[0]))) return undefined;
+  return { ...rs[0], x: n.x, y: n.y, w: n.w, h: n.h, wrap: k0.length, rowGap: n.gap, kids: rs.flatMap((r: any) => r.kids) };
+}
+/** A label with its arrow drawn inside the label's box ("Xem tất cả ↗"), captured as a column
+ *  because the boxes overlap, is one line: a row of the two. */
+function labelRow(n: any): any {
+  const [lt, li] = n?.k === "group" && n.dir === "col" && n.kids?.length === 2 ? n.kids : [];
+  if (lt?.k !== "text" || (li.k !== "icon" && li.k !== "image") || li.w > 32 || li.h > 32 || li.x <= lt.x + lt.w * 0.3 || li.y + li.h / 2 <= lt.y || li.y + li.h / 2 >= lt.y + lt.h) return undefined;
+  return { ...n, dir: "row", gap: 8, kids: [{ ...lt, w: Math.max(1, Math.min(lt.w, li.x - 8 - lt.x)) }, li] };
+}
+/** Where a layer sits in its grid cell, the builder's way: an edge (or the centre) per axis and a
+ *  margin from it — % of the cell's width across (it scales with the cell), px down. */
+export function placeIn(b: any, cell: any): { config: any; style: any } {
+  const L = b.x - cell.x;
+  const R = cell.x + cell.w - (b.x + b.w);
+  const T = b.y - cell.y;
+  const B = cell.y + cell.h - (b.y + b.h);
+  const pct = (v: number) => +((Math.max(0, v) / Math.max(1, cell.w)) * 100).toFixed(2);
+  const near = (a: number, z: number) => Math.abs(a - z) <= Math.max(8, (Math.abs(a) + Math.abs(z)) * 0.1);
+  const config: any = {};
+  const style: any = {};
+  if (b.w >= cell.w * 0.92) Object.assign(config, { constraintX: ["left", "right"], leftUnit: "%", relLeft: pct(L), rightUnit: "%", relRight: pct(R) });
+  else {
+    Object.assign(config, { widthUnit: "%", relWidth: Math.max(5, Math.min(100, pct(b.w))) });
+    if (near(L, R)) Object.assign(config, { constraintX: ["centerLeft"], leftCenterXUnit: "%", relLeftCenterX: 0 });
+    else if (R < L) Object.assign(config, { constraintX: ["right"], rightUnit: "%", relRight: pct(R) });
+    else Object.assign(config, { constraintX: ["left"], leftUnit: "%", relLeft: pct(L) });
+  }
+  if (near(T, B)) Object.assign(config, { constraintY: ["centerTop"], topCenterYUnit: "px", absTopCenterY: 0 });
+  else if (B < T) Object.assign(config, { constraintY: ["bottom"], bottomUnit: "px", absBottom: Math.max(0, Math.round(B)) });
+  else {
+    Object.assign(config, { constraintY: ["top"], topUnit: "px" });
+    style.top = Math.max(0, Math.round(T));
+  }
+  return { config, style };
+}
+const LEAF = new Set(["text", "button", "image", "icon", "search"]);
+/** The box a node's keyed leaves cover at a probed width (its own probe rect when it has none). */
+function probedBox(n: any, c: Ctx, bp: string): any {
+  const rs = parts(n).filter((p) => p.key && LEAF.has(p.k)).map((p) => c.view?.[bp]?.[p.key]).filter((v) => Array.isArray(v) && v[2] > 0);
+  if (!rs.length) return undefined;
+  const x = Math.min(...rs.map((v) => v[0]));
+  const y = Math.min(...rs.map((v) => v[1]));
+  return { x, y, w: Math.max(...rs.map((v) => v[0] + v[2])) - x, h: Math.max(...rs.map((v) => v[1] + v[3])) - y };
+}
+/** A picture (or a painted box) with things laid ON it — a banner and its caption, a card and its
+ *  badge — is one grid cell holding them all, in paint order (grid-area overlap = layering): the
+ *  picture fills the cell, a scrim stretches over it, the caption is placed by placeIn — as measured
+ *  at every probed width — so it stays where it was when the cell's width changes. */
+function overlay(n: any, c: Ctx, area?: Area): any {
+  const cell = { x: n.x, w: n.w };
+  const same = (a: any) => Math.abs(a.x - n.x) <= 2 && Math.abs(a.y - n.y) <= 2 && Math.abs(a.w - n.w) <= 2 && Math.abs(a.h - n.h) <= 2;
+  const under: any[] = [];
+  const stretch = (sp: any) => ({ ...sp, opts: { ...sp.opts, align: undefined, config: { ...(sp.opts?.config || {}), constraintX: ["left", "right"], constraintY: ["top", "bottom"], leftUnit: "%", relLeft: 0, rightUnit: "%", relRight: 0, absBottom: 0 }, style: { ...(sp.opts?.style || {}), top: 0 } } });
+  // The picture keeps the cell's measured height (per probed width), cropped like the source.
+  const cover = (b: any) => {
+    const sp = spec({ ...b, cover: true }, c, cell);
+    if (!sp) return sp;
+    const o = (sp.opts = { ...sp.opts, align: "fill" });
+    o.config = { ...(o.config || {}), heightUnit: "px", widthUnit: "%", relWidth: 100 };
+    o.style = { ...(o.style || {}), height: b.h, objectFit: b.fit && b.fit !== "fill" ? b.fit : "cover" };
+    return sp;
+  };
+  const pic = n.back?.k === "image" ? cover(n.back) : null;
+  if (pic) under.push(pic);
+  let top = n.content;
+  for (; top?.layer && same(top); top = top.content) {
+    // A scrim / a second picture as big as the cell: one more layer of the same cell.
+    if (top.back?.k === "image") under.push(cover(top.back));
+    else under.push(stretch({ type: "rectangle", opts: { style: { ...bgStyle(top.style), height: top.h } } }));
+  }
+  const cap = top ? spec(top, c, cell) : null;
+  if (cap) {
+    const at = placeIn(top, n);
+    const keep = cap.opts?.config?.widthUnit === "px" || cap.opts?.config?.widthUnit === "auto" || cap.type === "button";
+    const fit = (p: any) => (keep ? { ...p, config: { ...p.config, widthUnit: undefined, relWidth: undefined } } : p);
+    const o = (cap.opts = { ...(cap.opts || {}), align: undefined });
+    const base = fit(at);
+    o.config = { ...(o.config || {}), ...base.config };
+    if (keep) for (const k of ["widthUnit", "relWidth"]) if (base.config[k] === undefined) delete o.config[k];
+    o.style = { ...(o.style || {}), ...base.style };
+    // At tablet/phone width the source may move or widen the caption (a full-width block on phones).
+    const ref = n.back?.key || n.key;
+    for (const bp of VIEW_BPS) {
+      const v = ref ? c.view?.[bp]?.[ref] : undefined;
+      const b = probedBox(top, c, bp);
+      if (!Array.isArray(v) || !v[2] || !b) continue;
+      const p = fit(placeIn(b, { x: v[0], y: v[1], w: v[2], h: v[3] }));
+      const rs = (o.responsive = { ...(o.responsive || {}) });
+      rs[bp] = { ...(rs[bp] || {}), config: { ...(rs[bp]?.config || {}), ...Object.fromEntries(Object.entries(p.config).filter(([, x]) => x !== undefined)) }, style: { ...(rs[bp]?.style || {}), ...p.style } };
+    }
+  }
+  const kids = [...under, cap].filter(Boolean);
+  if (kids.length === 1 && pic) return pic;
+  note(c, "picture with a caption/badge on it → one grid cell (layers placed by constraint + margin)");
+  const style = pic ? { ...(n.back.radius ? { borderRadius: corners(n.back.radius), overflow: "hidden" } : {}) } : { ...bgStyle(n.style) };
+  return { type: "container", layer: true, rowMin: pic ? 0 : n.h, children: kids, opts: { style, align: alignIn(n, area), config: share(n, area) } };
+}
 function spec(n: any, c: Ctx, area?: Area): any {
   if (!n) return null;
   const sp = withView(specOf(n, c, area), n, c);
@@ -1170,13 +1331,23 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       const keepLine = oneLine && String(n.text || "").length <= 40;
       const wrap = keepLine && wraps(n.text);
       if (keepLine) style.whiteSpace = "nowrap";
+      // Clamped to N lines: the text's own lineClamp (native).
+      if (n.style?.clamp && !keepLine) style.lineClamp = n.style.clamp;
+      // Gradient-filled words: no style property paints text with a gradient → element-scoped CSS.
+      const custom = n.style?.textGradient ? `background: ${n.style.textGradient};\n-webkit-background-clip: text;\nbackground-clip: text;\n-webkit-text-fill-color: transparent;` : "";
+      if (custom) note(c, "CSS fallback (specials.custom_css): gradient-filled text — no native style paints words with a gradient");
       if ((at === "right" || at === "center") && (!style.textAlign || style.textAlign === "left")) style.textAlign = at;
       if (/<a href/.test(n.html || "")) note(c, "links inside a sentence keep the storefront's link style (blue, underlined)");
       const events = link(n.href);
       if (events) style.cursor = "pointer";
-      return { type: "text", opts: { text: n.html || n.text, specials: { tag: n.tag || "p" }, style, ...(events ? { events } : {}), ...(wrap ? { responsive: WRAP_SMALL } : {}) } };
-    case "image":
-      return { type: "image", opts: { src: n.src, width: n.w, height: n.h, align: placeOf(n, area), config: fixedOrShare(n, area), specials: n.alt ? { image_alt: n.alt } : undefined, style: { ...(n.radius ? { borderRadius: corners(n.radius) } : {}), ...(n.fit && n.fit !== "fill" ? { objectFit: n.fit } : {}) } } };
+      return { type: "text", opts: { text: n.html || n.text, specials: { tag: n.tag || "p", ...(custom ? { custom_css: custom } : {}) }, style, ...(events ? { events } : {}), ...(wrap ? { responsive: WRAP_SMALL } : {}) } };
+    case "image": {
+      // A crop anchored off-centre (object-position): no image setting for it → element-scoped CSS.
+      const custom = n.pos ? `object-position: ${n.pos};\n& img { object-position: ${n.pos}; }` : "";
+      if (custom) note(c, "CSS fallback (specials.custom_css): picture crop anchored off-centre (object-position) — no native image setting");
+      const specials = { ...(n.alt ? { image_alt: n.alt } : {}), ...(custom ? { custom_css: custom } : {}) };
+      return { type: "image", opts: { src: n.src, width: n.w, height: n.h, align: placeOf(n, area), config: fixedOrShare(n, area), specials: Object.keys(specials).length ? specials : undefined, style: { ...(n.radius ? { borderRadius: corners(n.radius) } : {}), ...(n.fit && n.fit !== "fill" ? { objectFit: n.fit } : {}) } } };
+    }
     case "icon": {
       note(c, "svg icon → image (data URI; rehost_images uploads it as PNG)");
       const svg = /xmlns=/.test(n.svg) ? n.svg : n.svg.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"');
@@ -1212,7 +1383,8 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         ...(st.bg ? { inputBackground: st.bg, inputBackgroundHover: st.bg, inputBackgroundFocus: st.bg } : {}),
         ...(st.padL ? { inputPadding: st.padL } : {}),
       };
-      return { type: "input-search", opts: { specials: { placeholder: n.placeholder, showIcon: false }, style: { height: n.h, ...(st.fontSize ? { fontSize: `${st.fontSize}px` } : {}), ...(st.color ? { color: st.color } : {}) }, align: alignIn(n, area), config: { ...(share(n, area) || {}), ...frame } } };
+      const icon = n.icon ? { iconAlign: n.icon.align, iconSize: n.icon.size, ...(n.icon.color ? { iconColor: n.icon.color } : {}) } : {};
+      return { type: "input-search", opts: { specials: { placeholder: n.placeholder, showIcon: !!n.icon }, style: { height: n.h, ...(st.fontSize ? { fontSize: `${st.fontSize}px` } : {}), ...(st.color ? { color: st.color } : {}) }, align: alignIn(n, area), config: { ...(share(n, area) || {}), ...frame, ...icon } } };
     }
     case "accordion": {
       // <details> = the storefront's collapse: <details> + summary from specials.name, body in a
@@ -1257,7 +1429,12 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       };
     }
     case "box": {
-      const inside = n.content ? spec(n.content, c, inner(n)) : null;
+      if (n.layer && n.back) return overlay(n, c, area);
+      // A group that took this box's own frame sits inside its padding (the container pads it).
+      const ct = n.content?.k === "group" && n.content.y === n.y && n.content.h === n.h && (n.pad?.t || n.pad?.b)
+        ? { ...n.content, y: n.y + (n.pad.t || 0), h: Math.max(1, n.h - (n.pad.t || 0) - (n.pad.b || 0)) }
+        : n.content;
+      const inside = ct ? spec(ct, c, inner(n)) : null;
       // A stack inside measured its own insets from this box's edge (padding + offsets): they win.
       const ins = (inside?.type === "container" && !inside.opts?.style?.background && inside.pad) || {};
       const pad: any = Object.fromEntries(["t", "r", "b", "l"].map((k) => [k, ins[k] ?? n.pad?.[k] ?? 0]));
@@ -1276,22 +1453,52 @@ function specOf(n: any, c: Ctx, area?: Area): any {
     case "list":
       return LISTS[n.kind](n, c);
     case "group": {
+      n = { ...n, kids: foldSearchIcons(n.kids || []) };
       const kind = rowKind(n);
       if (kind && rowCards(n, CARDS[kind]).length >= (n.slider ? 2 : 3)) return LISTS[kind](n, c);
+      if (n.dir === "row" && n.wrap) {
+        const first = n.kids.slice(0, n.wrap);
+        const gap = Math.max(0, Math.min(n.gap ?? 24, 120));
+        const areas: Area[] = first.map((k: any, i: number) => ({ x: k.x, w: Math.max(1, (i < first.length - 1 ? first[i + 1].x - gap : k.x + k.w) - k.x) }));
+        const children = n.kids.map((k: any, i: number) => spec(k, c, areas[i % n.wrap])).filter(Boolean);
+        // Small tiles (icons, logos) keep their columns on a phone; wider items wrap 2 → 1 unless measured.
+        const tiny = n.kids.every((k: any) => k.w <= 120 && k.h <= 120);
+        const collapse: Record<string, number> = { bp1: n.wrap };
+        for (const bp of ["bp2", "bp3", "bp4"]) collapse[bp] = Math.max(1, Math.min(n.wrap, (n.key && c.columns?.[bp]?.[n.key]) || (tiny || bp === "bp2" ? n.wrap : bp === "bp3" ? 2 : 1)));
+        const last = first[first.length - 1];
+        const span = { x: first[0].x, w: last.x + last.w - first[0].x };
+        return { type: "container", layout: "row", columnGap: gap, rowGap: Math.max(0, Math.min(n.rowGap ?? 16, 120)), collapse, children, opts: { align: alignIn(span, area), config: share(span, area) } };
+      }
       if (n.dir === "row") {
         // Each column runs from its child's left edge to the next child's (the last one to the
         // row's right edge), so space-between / offsets survive; the child is aligned inside it.
         // Mobile-only kids (measured at phone width) take no part in the desktop geometry.
         const ks = (n.kids || []).filter((k: any) => !k.mobileOnly).sort((a: any, b: any) => a.x - b.x);
         if (!ks.length) return spec({ k: "group", dir: "col", gap: n.gap, x: n.x, y: n.y, w: n.w, h: n.h, kids: n.kids }, c, area);
-        const gap = Math.max(0, Math.min(n.gap ?? 24, 120));
         const left = ks[0].x;
         const right = Math.max(...ks.map((k: any) => k.x + k.w));
+        // A row of small pieces (menu links, icons, footer bits) stays a row on phones; real
+        // columns (cards, split hero) collapse 2 → 1 as usual.
+        // (A swatch / dot — a small empty painted box — is a piece too: a row of them stays a row.)
+        const piece = (k: any) => k.w <= 240 && (["text", "button", "icon", "image"].includes(k.k) || (k.k === "box" && k.content?.k === "text") || (k.k === "box" && !k.content && k.w <= 64 && k.h <= 64));
+        const hugs = (k: any): boolean => piece(k) || (k.k === "group" && k.dir === "row" && (k.kids || []).every(piece)) || (!!labelRow(k) && hugs(labelRow(k)));
+        // Space-between (logo · menu · icons, a heading and its "Xem tất cả"): a gap far wider than
+        // the others is free space, not a gutter. The column beside it takes it as an fr track —
+        // the one before it when the gap is left of the row's middle, else the one after (its
+        // child aligned right) — and columnGap is the real gutter, so nothing rides on a 700px gap.
+        const gs = ks.slice(1).map((k: any, i: number) => k.x - (ks[i].x + ks[i].w));
+        const minG = Math.max(8, Math.min(...gs));
+        const free = gs.map((g: number) => g > 48 && (gs.length === 1 ? hugs(ks[0]) || hugs(ks[1]) : g >= 2 * minG));
+        const rest = gs.filter((_: number, i: number) => !free[i]);
+        const gap = rest.length ? Math.max(0, Math.min(Math.round(rest.reduce((a: number, g: number) => a + g, 0) / rest.length), 120)) : Math.max(0, Math.min(n.gap ?? 24, 16));
+        const mid = (left + right) / 2;
+        const toNext = gs.map((g: number, i: number) => free[i] && ks[i].x + ks[i].w + g / 2 > mid);
         const cols: Area[] = ks.map((k: any, i: number) => {
-          const start = i === 0 ? left : k.x;
-          const end = i < ks.length - 1 ? ks[i + 1].x - gap : right;
+          const start = i === 0 ? left : toNext[i - 1] ? ks[i - 1].x + ks[i - 1].w + gap : k.x;
+          const end = i === ks.length - 1 ? right : toNext[i] ? k.x + k.w : ks[i + 1].x - gap;
           return { x: start, w: Math.max(1, end - start) };
         });
+        const absorbs = ks.map((_: any, i: number) => (i < gs.length && free[i] && !toNext[i]) || (i > 0 && toNext[i - 1]));
         const kids: any[] = ks.map((k: any, i: number) => spec(k, c, cols[i]));
         const keep: [any, Area | undefined, any][] = kids.map((k, i): [any, Area | undefined, any] => [k, cols[i], ks[i]]).filter(([k]) => k);
         // A mobile-only kid goes where the phone shows it (snapshotToSource put it in kid order).
@@ -1305,20 +1512,31 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         if (!keep.length) return null;
         if (keep.length === 1) return keep[0][0];
         const span = { x: left, w: right - left };
-        // A row of small pieces (menu links, icons, footer bits) stays a row on phones; real
-        // columns (cards, split hero) collapse 2 → 1 as usual.
-        // (A swatch / dot — a small empty painted box — is a piece too: a row of them stays a row.)
-        const piece = (k: any) => k.w <= 240 && (["text", "button", "icon", "image"].includes(k.k) || (k.k === "box" && k.content?.k === "text") || (k.k === "box" && !k.content && k.w <= 64 && k.h <= 64));
+        // Height and vertical place as measured: a 32px bar stays 32px (not the 50px default row),
+        // and a menu word / icon centred (or sitting at the bottom) beside a taller logo stays so.
+        // The row's own box (a link cluster as tall as its bar), else the band its children span.
+        const top = Math.min(n.y ?? Infinity, ...ks.map((k: any) => k.y));
+        const rowH = Math.max(n.y + n.h || 0, ...ks.map((k: any) => k.y + k.h)) - top;
+        for (const [sp, , k] of keep) {
+          const cy = k && !k.mobileOnly ? vAlign(k, top, rowH) : undefined;
+          if (cy) sp.opts = { ...(sp.opts || {}), config: { ...(sp.opts?.config || {}), constraintY: cy } };
+        }
         const small = ks.every(piece) && (span.w <= 900 || ks.length <= 4);
         // Hug only a cluster (pills, a menu): pieces spread apart (space-between) keep
         // position-based columns, or the measured gap alone would overflow a phone.
-        const cluster = small && gap <= 48;
+        const cluster = small && gap <= 48 && !free.some(Boolean);
         // Columns: a small piece or a cluster of them sizes to its content (max-c); real content
         // shares the rest by its measured width (fr). With no fr column left, the column before the
         // widest gap absorbs the free space — that is what space-between looked like.
-        const hugs = (k: any) => piece(k) || (k.k === "group" && k.dir === "row" && (k.kids || []).every(piece));
         const total = keep.reduce((s, [, a]) => s + (a ? a.w : 0), 0) || 1;
-        const colWidths: any[] = keep.map(([, a, k]) => (!a || (!cluster && hugs(k)) ? { unit: "max-c" } : { unit: "fr", value: Math.max(1, Math.round((a.w / total) * 24)) }));
+        const takes = (k: any) => !k.mobileOnly && absorbs[ks.indexOf(k)];
+        const colWidths: any[] = keep.map(([, a, k]) => (!a || (!cluster && hugs(k) && !takes(k)) ? { unit: "max-c" } : { unit: "fr", value: Math.max(1, Math.round((a.w / total) * 24)) }));
+        // A content-sized piece in a column that holds free space keeps its own width, at its edge.
+        for (const [sp, , k] of keep) {
+          if (!takes(k) || !hugs(k)) continue;
+          const { relWidth, ...cfg } = sp.opts?.config || {};
+          sp.opts = { ...(sp.opts || {}), config: { ...cfg, widthUnit: sp.opts?.config?.widthUnit === "px" ? "px" : "auto" } };
+        }
         if (!cluster && colWidths.every((w) => w.unit === "max-c")) {
           let at = 0;
           let widest = -1;
@@ -1342,17 +1560,47 @@ function specOf(n: any, c: Ctx, area?: Area): any {
           const v = n.key ? c.columns?.[bp]?.[n.key] : undefined;
           if (v) measured[bp] = Math.max(1, Math.min(view, v));
         }
-        const collapse = Object.keys(measured).length ? measured : small ? { bp3: n2, bp4: n2 } : undefined;
+        // A strip of small tiles (story circles, logos, swatches): each keeps its pixel size and the
+        // strip wraps as many per line as fit, instead of one stretched tile per line on a phone.
+        const tiles = !n.slider && ks.length >= 4 && ks.every((k: any) => k.w <= 120 && k.h <= 120 && (k.k === "box" || k.k === "image"));
+        if (tiles) {
+          const tw = Math.max(...ks.map((k: any) => k.w));
+          // The gap each breakpoint really uses (the row's responsive columnGap below); measured columns win.
+          const bpGap: Record<string, number> = { bp2: gap, bp3: Math.min(gap, 24), bp4: Math.min(gap, 16) };
+          for (const bp of ["bp2", "bp3", "bp4"]) measured[bp] ??= Math.max(1, Math.min(n2, Math.floor((PROBE_WIDTHS[bp] - 2 * GRID_MARGIN[bp] + bpGap[bp]) / (tw + bpGap[bp]))));
+          // Centred in its cell only where the strip wraps (a space-between logo row keeps its places on desktop).
+          const centre = { bp2: { config: { constraintX: ["centerLeft"] } }, bp3: { config: { constraintX: ["centerLeft"] } }, bp4: { config: { constraintX: ["centerLeft"] } } };
+          for (const [sp, , k] of keep) {
+            if (!k) continue;
+            const o = (sp.opts = { ...(sp.opts || {}), config: { ...(sp.opts?.config || {}), widthUnit: "px", relWidth: undefined }, style: { ...(sp.opts?.style || {}), width: k.w } });
+            if (cluster) o.align = "center";
+            else o.responsive = Object.fromEntries(Object.entries(centre).map(([bp, l]) => [bp, { ...(o.responsive?.[bp] || {}), config: { ...(o.responsive?.[bp]?.config || {}), ...l.config } }]));
+          }
+        }
+        // Unmeasured small pieces stay one row only as far as they fit the screen, then wrap
+        // (a strip of certificate logos would push a phone page sideways).
+        const fit = (bp: string) => {
+          let used = -Math.min(gap, 16);
+          let k = 0;
+          for (const x of ks) if ((used += x.w + Math.min(gap, 16)) <= PROBE_WIDTHS[bp] - 40) k++;
+          return Math.max(1, Math.min(n2, k + (n2 - ks.length)));
+        };
+        const collapse = Object.keys(measured).length ? measured : small ? { bp3: fit("bp3"), bp4: fit("bp4") } : undefined;
         // Small pieces hug their content; their row keeps its desktop share only on desktop.
         const rowShare = share(span, area);
-        const bp = (g: number) => ({ ...(small && rowShare ? { relWidth: 100 } : {}), ...(gap > g ? { columnGap: g } : {}) });
+        const bp = (g: number) => ({ ...((small || tiles) && rowShare ? { relWidth: 100 } : {}), ...(gap > g ? { columnGap: g } : {}) });
         // A desktop gutter (space-between can measure 100px+) shrinks on tablet/phone.
         const responsive = Object.keys(bp(24)).length ? { bp3: { config: bp(24) }, bp4: { config: bp(16) } } : undefined;
         return {
           type: "container", layout: "row", columnGap: gap, colWidths, ...(cluster ? { hug: true } : {}), ...(collapse ? { collapse } : {}),
+          ...(rowH > 0 && rowH <= ROW_MIN_MAX ? { rowMin: rowH } : {}),
           children: keep.map(([k]) => k), opts: { align: alignIn(span, area), config: rowShare, ...(responsive ? { responsive } : {}) },
         };
       }
+      const lr = labelRow(n);
+      if (lr) return spec(lr, c, area);
+      const grid = lineUp(n);
+      if (grid) return spec(grid, c, area);
       // Insets of the stack's content from its box: padding (and offsets such as a vertically
       // centred caption on a banner). Small side insets and any top/bottom one are kept as padding;
       // a wide side inset is a narrower column, placed by alignment instead.
@@ -1504,9 +1752,14 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
       note(c, `${s.role} skipped (the site's own global header/footer is used)`);
       continue;
     }
-    const content = s.content;
+    // A group that took the section's own frame sits inside its padding (the section pads it with
+    // spacer rows): measured with the padding, its row would be taller by it.
+    const content = s.content?.k === "group" && s.content.y === s.y && s.content.h === s.h && (s.pad?.t || s.pad?.b)
+      ? { ...s.content, y: s.y + (s.pad.t || 0), h: Math.max(1, s.h - (s.pad.t || 0) - (s.pad.b || 0)) }
+      : s.content;
     // The section's children: a column group stacks; anything else is one child.
-    const childNodes = content?.k === "group" && content.dir === "col" ? withLists(content.kids) : content ? [content] : [];
+    const grid = lineUp(content);
+    const childNodes = grid ? [grid] : content?.k === "group" && content.dir === "col" ? withLists(content.kids) : content ? [content] : [];
     const children = childNodes.map((n: any) => spec(n, c, n.mobileOnly ? undefined : inner(s))).filter(Boolean);
     inset(children, s.key, insets);
     const pad = s.pad || {};
@@ -1524,7 +1777,11 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
       rowGap: content?.k === "group" && content.dir === "col" ? Math.min(content.gap ?? 16, 160) : undefined,
       autoRows: true,
     });
-    if (s.sticky) note(c, "sticky/fixed header captured as a normal section — set it sticky in the editor if needed");
+    // A header pinned to the top in the source: the section's own sticky position (native setting).
+    if (s.sticky && s.y <= 8 && !sections.some((x: any) => x.runtime?.config?.position === "sticky")) {
+      section.runtime.config = { ...(section.runtime.config || {}), position: "sticky", stickyPosition: "autotop", stickyTop: 0 };
+      note(c, "sticky header → the section's own sticky position (autotop)");
+    } else if (s.sticky) note(c, "sticky/fixed bar below the top captured as a normal section — set it sticky in the editor if needed");
     sections.push(section);
     roles.push(s.role || "content");
   }

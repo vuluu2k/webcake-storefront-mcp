@@ -127,6 +127,11 @@ export function repairSource(source: any): string[] {
     if (schema && node.specials && typeof node.specials === "object") retype(node.specials, schema.specials, "specials");
 
     // 6. render-crash fillers with one answer (builderx_api would blank the WHOLE page)
+    // The editor reads specials unguarded (Text.vue asks the text's SECTION for specials.global):
+    // a node without the object leaves every text in its section blank in the editor.
+    if (typeof node.type === "string" && (!node.specials || typeof node.specials !== "object" || Array.isArray(node.specials))) {
+      node.specials = {}; // silent: every old page has some, a note on each patch is noise
+    }
     if (node.type === "wishlist" && typeof node.specials?.svg !== "string") {
       node.specials = { ...(node.specials || {}), svg: WISHLIST_SVG };
       fixed.push(`${who()}: specials.svg missing → default heart icon (a wishlist without one blanks the page)`);

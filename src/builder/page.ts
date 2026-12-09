@@ -244,7 +244,10 @@ interface RowOpts {
   collapse?: Record<string, number>;
   /** Content-sized columns (max-content) at every breakpoint — menus, pills, button groups. */
   hug?: boolean;
+  /** Minimum height (px) of the row while it stays one row (default 50): a 32px bar keeps 32px. */
+  rowMin?: number;
 }
+const rowTrack = (meta: any) => (meta?.rowMin != null ? { unit: "min/max", min: { unit: "px", absValue: meta.rowMin }, max: { unit: "max-c" } } : ROW_PLACEHOLDER_ROW());
 
 /**
  * Lay children out HORIZONTALLY — side by side in one grid row — the way real BuilderX
@@ -264,14 +267,14 @@ export function rowChildren(container: any, children: any[], opts: RowOpts = {})
   const collapse = { ...ROW_COLLAPSE_DEFAULT, ...(opts.collapse || {}) };
   const columnGap = opts.columnGap ?? 24;
   const rowGap = opts.rowGap ?? 24;
-  const meta = { cols, count: children.length, collapse, columnGap, rowGap, ...(opts.hug ? { hug: true } : {}) };
+  const meta = { cols, count: children.length, collapse, columnGap, rowGap, ...(opts.hug ? { hug: true } : {}), ...(opts.rowMin != null ? { rowMin: Math.max(0, Math.round(opts.rowMin)) } : {}) };
 
   container.runtime = container.runtime || {};
   container.runtime.config = {
     ...(container.runtime.config || {}),
     grid: `${cols}x1`,
     columns: colWidths,
-    rows: [ROW_PLACEHOLDER_ROW()],
+    rows: [rowTrack(meta)],
     columnGap,
     rowGap,
     heightUnit: "auto",
@@ -295,6 +298,28 @@ export function rowChildren(container: any, children: any[], opts: RowOpts = {})
     };
   });
 
+  container.children = children;
+  return container;
+}
+
+/** Lay children OVER each other in one grid cell (a picture and the caption on it): each keeps
+ *  its own constraintX/Y + margins; later children paint on top. The row sizes by its content. */
+export function layerChildren(container: any, children: any[], rowMin = 0) {
+  container.runtime = container.runtime || {};
+  container.runtime.config = {
+    ...(container.runtime.config || {}),
+    grid: "1x1",
+    columns: [{ unit: "fr", value: 1 }],
+    rows: [{ unit: "min/max", min: { unit: "px", absValue: Math.max(0, Math.round(rowMin)) }, max: { unit: "max-c" } }],
+    rowGap: 0,
+    columnGap: 0,
+    heightUnit: "auto",
+  };
+  for (const child of children) {
+    child.runtime = child.runtime || {};
+    const cc = child.runtime.config || {};
+    child.runtime.config = { ...cc, columnStart: 1, columnEnd: 2, rowStart: 1, rowEnd: 2, constraintX: defaultConstraintX(child), constraintY: cc.constraintY || ["top"], ...sizeDefaults(cc), loaded: true };
+  }
   container.children = children;
   return container;
 }
@@ -377,6 +402,8 @@ export function buildFromSpec(spec: any) {
     if (spec.type === "carousel") {
       const n = kids.length;
       rowChildren(node, kids, { columnGap: spec.columnGap, rowGap: spec.rowGap, colWidths: spec.colWidths, collapse: { bp2: n, bp3: n, bp4: n } });
+    } else if (spec.layer) {
+      layerChildren(node, kids, spec.rowMin);
     } else if (spec.layout === "row") {
       rowChildren(node, kids, {
         columnGap: spec.columnGap,
@@ -384,6 +411,7 @@ export function buildFromSpec(spec: any) {
         colWidths: spec.colWidths,
         collapse: spec.collapse,
         hug: spec.hug,
+        rowMin: spec.rowMin,
       });
     } else {
       stackChildren(node, kids, { rowGap: spec.rowGap, autoRows: spec.autoRows });
@@ -1011,7 +1039,8 @@ function expandNodeToBreakpoints(node: any, site: Record<string, [number, number
           k === count && base
             ? clone(count === rowMeta.cols ? base : shown.map((i: number) => base[i]))
             : Array.from({ length: k }, () => (rowMeta.hug ? { unit: "max-c" } : { unit: "fr", value: 1 }));
-        config.rows = Array.from({ length: nrows }, () => ROW_PLACEHOLDER_ROW());
+        // A measured row wraps into content-sized rows (no 50px floor under a 20px link).
+        config.rows = Array.from({ length: nrows }, () => (nrows === 1 ? rowTrack(rowMeta) : rowTrack(rowMeta.rowMin != null ? { rowMin: 0 } : undefined)));
         config.grid = `${k}x${nrows}`;
         config.heightUnit = config.heightUnit || "auto";
       }

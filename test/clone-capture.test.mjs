@@ -204,3 +204,38 @@ test("clone capture: thẻ link tới danh mục / bài viết / sản phẩm (k
     await page.close();
   }
 });
+
+test("clone capture: chữ thường giữ hộp dòng (không lấy hộp glyph), link cao như thanh giữ vị trí chữ; chữ gradient / ảnh lệch tâm → custom_css; line-clamp native", { skip: !browser && "no local Chrome" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.setContent(`<!doctype html><body style="margin:0;font:16px/24px sans-serif">
+<section style="padding:40px"><p id="plain" style="margin:0;width:400px">Một đoạn chữ thường một dòng</p>
+<a href="/x" style="display:block;height:80px;line-height:80px;width:200px">Menu cao</a>
+<h2 style="background-image:linear-gradient(90deg,red,blue);-webkit-background-clip:text;background-clip:text;color:transparent;width:600px">Chữ gradient</h2>
+<p style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;width:200px">${"Một câu rất dài sẽ bị cắt sau hai dòng. ".repeat(6)}</p>
+<img src="${IMG("red")}" style="width:400px;height:200px;object-fit:cover;object-position:50% 0%;display:block"></section></body>`);
+    const snap = await capturePage(page, 1440);
+    const leaves = [];
+    const walk = (n) => n && (leaves.push(n), [n.content, n.body, ...(n.kids || [])].forEach(walk));
+    snap.sections.forEach(walk);
+    const t = (s) => leaves.find((n) => n.k === "text" && n.text.startsWith(s));
+    // An ordinary line keeps its 24px line box (the glyph box is shorter by the leading).
+    assert.equal(t("Một đoạn").h, 24);
+    // A link whose box is 80px tall but holds one 80px line is still that line, not moved.
+    assert.equal(t("Menu cao").h, 80);
+    assert.match(t("Chữ gradient").style.textGradient, /linear-gradient/);
+    assert.equal(t("Một câu").style.clamp, 2);
+    const img = leaves.find((n) => n.k === "image" && n.w === 400);
+    assert.equal(img.pos, "50% 0%");
+    const { source, notes } = snapshotToSource(snap);
+    const all = [];
+    const w2 = (n) => n && (all.push(n), (n.children || []).forEach(w2));
+    source.sections.forEach(w2);
+    assert.match(all.find((n) => n.specials?.custom_css?.includes("background-clip: text")).specials.custom_css, /linear-gradient/);
+    assert.match(all.find((n) => n.type === "image" && n.specials?.custom_css).specials.custom_css, /object-position: 50% 0%/);
+    assert.equal(all.find((n) => /Một câu/.test(n.specials?.text || "")).runtime.style.lineClamp, 2);
+    assert.ok((Array.isArray(notes) ? notes : Object.keys(notes)).some((k) => /CSS fallback/.test(k)), "what went to CSS is in the notes");
+  } finally {
+    await page.close();
+  }
+});
