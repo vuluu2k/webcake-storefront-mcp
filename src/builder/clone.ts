@@ -86,11 +86,18 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       // not at time 0, which can sit wholly outside the view. (A scroll-driven one throws: skipped.)
       try {
         const kf = fx.getKeyframes();
-        const shift = (f: any) => Math.abs(parseFloat((/-?[\d.]+/.exec(String(f.transform || f.translate || "").replace(/^none$/, "0")) || ["0"])[0]));
-        const best = kf.reduce((b: any, f: any) => (shift(f) < shift(b) ? f : b), kf[0]);
-        const d = Number(fx.getTiming().duration) || 0;
+        const shift = (f: any) => parseFloat((/-?[\d.]+/.exec(String(f.transform || f.translate || "").replace(/^none$/, "0")) || ["0"])[0]);
+        const off = (f: any) => f?.computedOffset ?? f?.offset ?? 0;
+        // The least-shifted keyframe, or where the shift crosses zero between two of them
+        // (translateX(100%) → translateX(-100%): halfway).
+        let at = off(kf.reduce((b: any, f: any) => (Math.abs(shift(f)) < Math.abs(shift(b)) ? f : b), kf[0]));
+        for (let i = 1; i < kf.length; i++) {
+          const s0 = shift(kf[i - 1]), s1 = shift(kf[i]);
+          if (s0 * s1 < 0) at = off(kf[i - 1]) + ((off(kf[i]) - off(kf[i - 1])) * s0) / (s0 - s1);
+        }
+        const t = fx.getTiming();
         a.pause();
-        a.currentTime = (best?.computedOffset ?? best?.offset ?? 0) * d;
+        a.currentTime = (Number(t.delay) || 0) + at * (Number(t.duration) || 0);
       } catch {}
     }
     await sleep(50);
@@ -187,7 +194,8 @@ export async function captureInPage(opts: any = {}): Promise<any> {
         budget -= els.length;
         // Rough specificity (ids, then classes/attributes/pseudo-classes, then types): a later
         // `a:hover` doesn't override an earlier `.btn:hover` on the same button.
-        const spec = (sel.match(/#[\w-]+/g) || []).length * 100 + (sel.match(/\.[\w-]+|\[[^\]]*\]|:(?!:)[\w-]+/g) || []).length * 10 + (sel.match(/(^|[\s>+~])[a-z][\w-]*/gi) || []).length;
+        const plain = sel.replace(/\\./g, "_"); // (Tailwind's escaped `.hover\:bg-x` is one class)
+        const spec = (plain.match(/#[\w-]+/g) || []).length * 100 + (plain.match(/\.[\w-]+|\[[^\]]*\]|:(?!:)[\w-]+/g) || []).length * 10 + (plain.match(/(^|[\s>+~])[a-z][\w-]*/gi) || []).length;
         const st = rule.style;
         for (const el of els) {
           const h: any = { ...(hovers.get(el) || { at: {} }) };
@@ -294,7 +302,7 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       if (t === "A" && e.getAttribute("href")) {
         const ls = cs(e);
         // (Inherit when the link is the whole text or wears its colour: the text's hover colour then reaches it.)
-        const whole = (e.textContent || "").trim() === (el.textContent || "").trim();
+        const whole = el.querySelectorAll("a[href]").length === 1 && (e.textContent || "").trim() === (el.textContent || "").trim();
         const look = `color: ${whole || ls.color === cs(el).color ? "inherit" : ls.color} !important; text-decoration: ${/underline/.test(ls.textDecorationLine) ? "underline" : "none"} !important`;
         return `<a href="${abs(e.getAttribute("href")!).replace(/"/g, "&quot;")}" style="${look}">${inner}</a>`;
       }
@@ -435,7 +443,8 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       if (n.key === k) tags[k] = el.tagName;
       // (A text set in one link: the link's hover is the text's.)
       // (A text that is one link: the link's hover and colour are the text's.)
-      const one = n.k === "text" && el.children.length === 1 && el.children[0].tagName === "A" && (el.children[0].textContent || "").trim() === (el.textContent || "").trim() ? el.children[0] : null;
+      const links = n.k === "text" ? arr(el.querySelectorAll("a[href]")) : [];
+      const one = links.length === 1 && (links[0].textContent || "").trim() === (el.textContent || "").trim() ? links[0] : null;
       const fx = (h: any) => {
         const { at: _, ...v } = h || {};
         return Object.keys(v).length ? v : undefined;

@@ -1056,8 +1056,14 @@ function expandNodeToBreakpoints(node: any, site: Record<string, [number, number
         const base = Array.isArray(baseConfig.columns) && baseConfig.columns.length === rowMeta.cols ? baseConfig.columns : null;
         // One per line: the line is the column (a max-content track would let a carousel or a
         // %-wide box grow to all its content and push the page sideways).
+        // (Only where a shown piece takes a share of its track: content-sized texts in a hug row
+        // keep the max-content track, which holds them at the left instead of centred.)
+        const shares = shown.some((i: number) => {
+          const rt = kids[i].runtime || {};
+          return kids[i].type === "carousel" || (rt.responsive?.[bp]?.config?.widthUnit ?? rt.config?.widthUnit ?? "%") === "%";
+        });
         config.columns =
-          k === 1
+          k === 1 && (!rowMeta.hug || shares)
             ? [{ unit: "fr", value: 1 }]
             : k === count && base
             ? clone(count === rowMeta.cols ? base : shown.map((i: number) => base[i]))

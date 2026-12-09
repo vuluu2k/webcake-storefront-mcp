@@ -305,7 +305,9 @@ test("clone capture: hover — .btn:hover thắng a:hover sau nó; link là cả
     const buy = all.find((n) => /Mua ngay/.test(n.text || ""));
     // .btn:hover keeps the white words (a later a:hover doesn't turn them orange) and darkens the button
     assert.deepEqual(buy.hover, { bg: "#000000" });
-    assert.ok(/Một/.test(JSON.stringify(snap)), "the marquee strip is held in view");
+    // translateX(100%) → (-100%): held halfway, where the strip sits in its 600px box
+    const mot = all.find((n) => n.text === "Một");
+    assert.ok(mot && mot.x >= 0 && mot.x < 600, JSON.stringify(mot));
   } finally {
     await page.close();
   }
