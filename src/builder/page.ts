@@ -1054,8 +1054,12 @@ function expandNodeToBreakpoints(node: any, site: Record<string, [number, number
         const leads = rowMeta.lead && k < count && count > 1;
         const nrows = leads ? 1 + Math.ceil((count - 1) / k) : Math.ceil(count / k);
         const base = Array.isArray(baseConfig.columns) && baseConfig.columns.length === rowMeta.cols ? baseConfig.columns : null;
+        // One per line: the line is the column (a max-content track would let a carousel or a
+        // %-wide box grow to all its content and push the page sideways).
         config.columns =
-          k === count && base
+          k === 1
+            ? [{ unit: "fr", value: 1 }]
+            : k === count && base
             ? clone(count === rowMeta.cols ? base : shown.map((i: number) => base[i]))
             : Array.from({ length: k }, () => (rowMeta.hug ? { unit: "max-c" } : { unit: "fr", value: 1 }));
         // A measured row wraps into content-sized rows (no 50px floor under a 20px link).

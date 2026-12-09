@@ -285,3 +285,28 @@ test("clone capture: thanh chữ chạy (chữ hẹp hơn slide) giữ 1 slide v
     await page.close();
   }
 });
+
+test("clone capture: hover — .btn:hover thắng a:hover sau nó; link là cả dòng chữ nhận hover (màu inherit), link giữa câu không đẩy hover sang cả câu; marquee giữ chỗ ít lệch nhất", { skip: !browser && "no local Chrome" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.setContent(`<!doctype html><style>.btn:hover{color:#fff;background:#000} a:hover{color:#f60} @keyframes mq{from{transform:translateX(100%)}to{transform:translateX(-100%)}}</style><body style="margin:0;font:16px Arial">
+<ul style="list-style:none;display:flex;gap:40px"><li><a href="/a" style="color:#333">Menu A</a></li><li><a href="/b" style="color:#333">Menu B</a></li></ul>
+<p>Gọi ngay: <a href="tel:1" style="color:#333">0909</a></p>
+<a class="btn" href="/buy" style="display:inline-block;padding:10px 20px;background:#e00;color:#fff">Mua ngay</a>
+<div style="overflow:hidden;width:600px;margin-top:40px"><div style="display:flex;gap:20px;animation:mq 10s linear infinite"><span>Một</span><span>Hai</span><span>Ba</span></div></div></body>`);
+    const snap = await capturePage(page);
+    const all = [];
+    const w = (n) => { if (!n || typeof n !== "object") return; all.push(n); for (const k of [n.content, n.body, ...(n.kids || [])]) w(k); };
+    snap.sections.forEach(w);
+    const menu = all.find((n) => n.text === "Menu A");
+    assert.equal(menu.hover?.color, "#ff6600");
+    assert.match(menu.html, /color: inherit !important/);
+    assert.equal(all.find((n) => /Gọi ngay/.test(n.text || "")).hover, undefined);
+    const buy = all.find((n) => /Mua ngay/.test(n.text || ""));
+    // .btn:hover keeps the white words (a later a:hover doesn't turn them orange) and darkens the button
+    assert.deepEqual(buy.hover, { bg: "#000000" });
+    assert.ok(/Một/.test(JSON.stringify(snap)), "the marquee strip is held in view");
+  } finally {
+    await page.close();
+  }
+});

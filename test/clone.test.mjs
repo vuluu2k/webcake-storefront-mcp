@@ -736,4 +736,10 @@ test("clone: font không phải Google → font Google gần nhất; menu space-
   assert.equal(row.bp4.config.columns.length, 3);
   assert.equal(row.children[0].bp4.style.width, 329);
   assert.equal(row.children[0].bp4.config.widthUnit, "px");
+  // a swiped card of buttons doesn't write into the shared phone layer of later conversions
+  const btn = (x, key, t) => ({ k: "button", key, x, y: 300, w: 200, h: 40, text: t, style: { fontSize: 14 } });
+  snapshotToSource({ ...snap, sections: [{ k: "section", key: "1", x: 53, y: 300, w: 1334, h: 40, style: {}, content: { k: "group", dir: "row", key: "1/0", gap: 12, x: 53, y: 300, w: 1334, h: 40, kids: [btn(53, "1/0/0", "Một nút rất dài để xuống dòng"), btn(502, "1/0/1", "Hai nút rất dài để xuống dòng"), btn(950, "1/0/2", "Ba nút rất dài để xuống dòng")] } }] });
+  const later = snapshotToSource({ viewport: { w: 1440 }, sections: [{ k: "section", key: "0", x: 0, y: 0, w: 1440, h: 40, style: {}, content: btn(60, "0/0", "Nút khác cũng dài để xuống dòng") }] });
+  const b = later.source.sections[0].children[0];
+  assert.notEqual((b.runtime?.responsive?.bp4?.config || {}).widthUnit, "px");
 });

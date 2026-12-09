@@ -82,8 +82,16 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     for (const a of (document as any).getAnimations()) {
       const fx = a.effect;
       if (fx?.getTiming?.().iterations !== Infinity || !(fx.getKeyframes?.() || []).some((f: any) => /translate/.test(f.transform || f.translate || ""))) continue;
-      a.pause();
-      a.currentTime = 0;
+      // Held where the strip is least shifted (from translateX(100%) to -100%: the middle),
+      // not at time 0, which can sit wholly outside the view. (A scroll-driven one throws: skipped.)
+      try {
+        const kf = fx.getKeyframes();
+        const shift = (f: any) => Math.abs(parseFloat((/-?[\d.]+/.exec(String(f.transform || f.translate || "").replace(/^none$/, "0")) || ["0"])[0]));
+        const best = kf.reduce((b: any, f: any) => (shift(f) < shift(b) ? f : b), kf[0]);
+        const d = Number(fx.getTiming().duration) || 0;
+        a.pause();
+        a.currentTime = (best?.computedOffset ?? best?.offset ?? 0) * d;
+      } catch {}
     }
     await sleep(50);
   }
@@ -170,25 +178,37 @@ export async function captureInPage(opts: any = {}): Promise<any> {
         if (!/:hover\s*$/.test(sel) || budget <= 0) continue;
         let els: any[] = [];
         try {
-          els = arr(document.querySelectorAll(sel.replace(/:hover\s*$/, "") || "*")).slice(0, 300);
+          els = arr(document.querySelectorAll(sel.replace(/:hover\s*$/, "") || "*"));
         } catch {
           continue;
         }
+        // (A rule matching more than this is applied to none rather than to the first few.)
+        if (els.length > 1000) continue;
         budget -= els.length;
+        // Rough specificity (ids, then classes/attributes/pseudo-classes, then types): a later
+        // `a:hover` doesn't override an earlier `.btn:hover` on the same button.
+        const spec = (sel.match(/#[\w-]+/g) || []).length * 100 + (sel.match(/\.[\w-]+|\[[^\]]*\]|:(?!:)[\w-]+/g) || []).length * 10 + (sel.match(/(^|[\s>+~])[a-z][\w-]*/gi) || []).length;
         const st = rule.style;
         for (const el of els) {
-          const h: any = { ...(hovers.get(el) || {}) };
+          const h: any = { ...(hovers.get(el) || { at: {} }) };
+          h.at = { ...h.at };
+          // (A stronger rule that keeps the colour still claims it: no change on hover.)
+          const put = (k: string, v: any, now?: any) => {
+            if (v === undefined || (h.at[k] ?? -1) > spec) return;
+            if (v === now) delete h[k];
+            else h[k] = v;
+            h.at[k] = spec;
+          };
           const c = st.color && color(st.color, el);
-          if (c && c !== color(cs(el).color, el)) h.color = c;
+          if (c) put("color", c, color(cs(el).color, el));
           const bg = (st.backgroundColor || (/^(#|rgb|hsl|var)/.test(st.background || "") ? st.background : "")) && color(st.backgroundColor || st.background, el);
-          if (bg && bg !== color(cs(el).backgroundColor, el)) h.bg = bg;
-          const bc = st.borderColor && color(st.borderColor.split(" ")[0], el);
-          if (bc) h.border = bc;
+          if (bg) put("bg", bg, color(cs(el).backgroundColor, el));
+          put("border", st.borderColor ? color(st.borderColor.split(" ")[0], el) : undefined);
           const sc = /scale\(([\d.]+)/.exec(st.transform || "") || /^([\d.]+)$/.exec(st.scale || "");
-          if (sc && +sc[1] !== 1) h.scale = +sc[1];
+          if (sc && +sc[1] !== 1) put("scale", +sc[1]);
           const ty = /translateY\((-?[\d.]+)px\)/.exec(st.transform || "");
-          if (ty && +ty[1]) h.y = +ty[1];
-          if (Object.keys(h).length) hovers.set(el, h);
+          if (ty && +ty[1]) put("y", +ty[1]);
+          hovers.set(el, h);
         }
       }
     };
@@ -273,7 +293,9 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       // blue + underlined with !important (.ql-editor a), which only an inline !important beats.
       if (t === "A" && e.getAttribute("href")) {
         const ls = cs(e);
-        const look = `color: ${ls.color} !important; text-decoration: ${/underline/.test(ls.textDecorationLine) ? "underline" : "none"} !important`;
+        // (Inherit when the link is the whole text or wears its colour: the text's hover colour then reaches it.)
+        const whole = (e.textContent || "").trim() === (el.textContent || "").trim();
+        const look = `color: ${whole || ls.color === cs(el).color ? "inherit" : ls.color} !important; text-decoration: ${/underline/.test(ls.textDecorationLine) ? "underline" : "none"} !important`;
         return `<a href="${abs(e.getAttribute("href")!).replace(/"/g, "&quot;")}" style="${look}">${inner}</a>`;
       }
       return inner;
@@ -412,8 +434,15 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       if (!n.key) n.key = k;
       if (n.key === k) tags[k] = el.tagName;
       // (A text set in one link: the link's hover is the text's.)
-      const hv = hovers.get(el) || (n.k === "text" && el.children.length === 1 ? hovers.get(el.children[0]) : undefined);
+      // (A text that is one link: the link's hover and colour are the text's.)
+      const one = n.k === "text" && el.children.length === 1 && el.children[0].tagName === "A" && (el.children[0].textContent || "").trim() === (el.textContent || "").trim() ? el.children[0] : null;
+      const fx = (h: any) => {
+        const { at: _, ...v } = h || {};
+        return Object.keys(v).length ? v : undefined;
+      };
+      const hv = fx(hovers.get(el)) || (one && fx(hovers.get(one)));
       if (hv && !n.hover) n.hover = hv;
+      if (one && n.style) n.style.color = cs(one).color;
     }
     return n;
   };
@@ -684,7 +713,8 @@ export async function captureInPage(opts: any = {}): Promise<any> {
   const S = "The quick brown fox jumps over the lazy dog 0123456789";
   const cx = document.createElement("canvas").getContext("2d");
   for (const f of Object.keys(fams).sort((a, b) => fams[b] - fams[a]).slice(0, 8)) {
-    if (!cx || !f) break;
+    if (!cx) break;
+    if (!f) continue;
     await Promise.all([400, 700].map((wt) => document.fonts.load(`${wt} 100px "${f}"`).catch(() => null)));
     const m = (wt: number, fb: string) => ((cx.font = `${wt} 100px "${f}", ${fb}`), cx.measureText(S).width);
     if (Math.abs(m(400, "monospace") - m(400, "serif")) > 1) continue;
@@ -1524,7 +1554,9 @@ function spec(n: any, c: Ctx, area?: Area): any {
   // A linked card / picture opens its target like the source (text and buttons carry their own).
   const events = (sp?.type === "container" || sp?.type === "image") && !sp.opts?.events && link(n.href);
   if (events) sp = { ...sp, opts: { ...sp.opts, events, style: { ...(sp.opts?.style || {}), cursor: "pointer" } } };
-  const hv = sp && ["text", "button", "container", "image"].includes(sp.type) ? hoverEvents(n.hover) : [];
+  // (Not on containers: every hover event also gives the element will-change: transform — a new
+  // stacking context that can bury a dropdown inside it.)
+  const hv = sp && ["text", "button", "image"].includes(sp.type) ? hoverEvents(n.hover) : [];
   if (hv.length) {
     sp = { ...sp, opts: { ...sp.opts, events: [...(sp.opts?.events || []), ...hv] } };
     c.notes["hover effects → native hover events (text colour, background, border, scale, lift)"] = (c.notes["hover effects → native hover events (text colour, background, border, scale, lift)"] || 0) + 1;
@@ -1549,7 +1581,7 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       const custom = n.style?.textGradient ? `background: ${n.style.textGradient};\n-webkit-background-clip: text;\nbackground-clip: text;\n-webkit-text-fill-color: transparent;` : "";
       if (custom) note(c, "CSS fallback (specials.custom_css): gradient-filled text — no native style paints words with a gradient");
       if ((at === "right" || at === "center") && (!style.textAlign || style.textAlign === "left")) style.textAlign = at;
-      if (/<a href/.test(n.html || "")) note(c, "links inside a sentence keep the storefront's link style (blue, underlined)");
+      if (/<a href/.test(n.html || "")) note(c, "links inside a sentence keep their own colour and underline (inline style)");
       const events = link(n.href);
       if (events) style.cursor = "pointer";
       return { type: "text", opts: { text: n.html || n.text, specials: { tag: n.tag || "p", ...(custom ? { custom_css: custom } : {}) }, style, ...(events ? { events } : {}), ...(wrap ? { responsive: WRAP_SMALL } : {}) } };
@@ -1934,8 +1966,10 @@ function swipeCard(sp: any, k: any, c: Ctx, bp: string) {
   const vw = c.view?.[bp] || {};
   const v = parts(k).map((p) => p.key && vw[p.key]).find(Array.isArray) as number[] | undefined;
   if (!v || !(v[2] > 0)) return;
+  // Copy on write: a layer can be a shared constant (WRAP_SMALL).
   const at = (o: any, l: any) => {
-    const r = ((o.responsive ??= {})[bp] ??= {});
+    const rs = (o.responsive = { ...(o.responsive || {}) });
+    const r = (rs[bp] = { ...(rs[bp] || {}) });
     if (l.style) r.style = { ...(r.style || {}), ...l.style };
     if (l.config) r.config = { ...(r.config || {}), ...l.config };
   };
