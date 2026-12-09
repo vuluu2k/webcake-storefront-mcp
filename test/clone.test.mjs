@@ -634,3 +634,17 @@ test("clone: dải logo space-between không bị căn giữa trên desktop, c�
   assert.deepEqual(strip.children[0].bp4.config.constraintX, ["centerLeft"]);
   assert.equal(strip.bp3.config.columns.length, 2, "the measured tablet columns win");
 });
+
+test("clone: chiều cao hàng đo được chỉ giữ trên tablet/phone khi lượt đo ở đó cho cùng chiều cao", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const bar = (key, y) => ({ k: "section", x: 0, y, w: 1440, h: 32, style: { bg: "rgb(68, 68, 68)" }, pad: { t: 0, r: 0, b: 0, l: 0 },
+    content: { k: "group", key, dir: "row", gap: 16, x: 48, y, w: 300, h: 32, kids: [T(48, y + 8, 80, 16, "A"), T(144, y + 8, 80, 16, "B")] } });
+  const snap = { url: "https://example.com/", viewport: { w: 1440, h: 900 }, pageBg: "rgb(255, 255, 255)", textTotal: 4,
+    sections: [bar("0/0", 0), bar("1/0", 100)],
+    probes: { bp3: { width: 768, view: { "0/0": [48, 0, 300, 32, 16] } }, bp4: { width: 390, view: { "0/0": [48, 0, 300, 32, 16], "1/0": [48, 100, 300, 60, 16] } } } };
+  const { source } = snapshotToSource(snap);
+  finalizeForRender(source);
+  const min = (s, bp) => s.children[0][bp].config.rows[0].min.absValue;
+  assert.deepEqual(["bp1", "bp2", "bp3", "bp4"].map((bp) => min(source.sections[0], bp)), [32, 32, 32, 32]);
+  assert.deepEqual(["bp1", "bp2", "bp3", "bp4"].map((bp) => min(source.sections[1], bp)), [32, 32, 0, 0]);
+});
