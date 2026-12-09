@@ -239,3 +239,24 @@ test("clone capture: chữ thường giữ hộp dòng (không lấy hộp glyph
     await page.close();
   }
 });
+
+test("clone capture: section chính là slider 1 slide/khung (slide lệch 5px vẫn ngoài khung); track Owl rộng N slide không bị coi là slide ngoài khung", { skip: !browser && "no local Chrome" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    const slide = (c) => `<div style="flex:0 0 1430px;height:400px"><img src="${IMG(c)}" style="width:1430px;height:400px;display:block"></div>`;
+    const card = (i) => `<div style="flex:0 0 330px;margin-right:20px"><img src="${IMG("green")}" style="width:330px;height:300px;display:block"><p style="margin:0">Card ${i}</p></div>`;
+    await page.setContent(`<!doctype html><body style="margin:0;overflow-x:hidden;font:16px sans-serif">
+<section style="display:flex;padding:0 5px">${slide("red")}${slide("blue")}${slide("green")}</section>
+<section style="padding:40px 60px"><h2 style="margin:0 0 20px;width:1320px">Sản phẩm mới</h2>
+<div style="overflow:hidden;width:1320px"><div style="display:flex;width:${12 * 350}px;transform:translateX(-700px)">${Array.from({ length: 12 }, (_, i) => card(i)).join("")}</div></div></section></body>`);
+    const snap = await capturePage(page);
+    // the banner section keeps the one slide on screen; the slide parked 5px into the view is dropped
+    const hero = snap.sections[0].content;
+    assert.equal(hero.k, "image");
+    // the 4200px track straddling the view is not read as an off-screen slide: the cards stay
+    const text = JSON.stringify(snap.sections[1]);
+    assert.ok(/Card 5/.test(text), "the product track survives");
+  } finally {
+    await page.close();
+  }
+});

@@ -142,7 +142,11 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     let slider = 0;
     const clip = clipOf(el);
     // "Outside" by its middle: a slide parked a few px into the view (a 5px gutter) still counts.
-    if (kids.some((k) => k.x + k.w / 2 >= clip.x + clip.w || k.x + k.w / 2 <= clip.x)) {
+    // (Only slide-sized children: an Owl/Slick track N slides wide straddles the view, it is not a slide.)
+    const out = (k: any) => k.x >= clip.x + clip.w - 2 || k.x + k.w <= clip.x + 2 || (k.w <= clip.w * 1.05 && (k.x + k.w / 2 >= clip.x + clip.w || k.x + k.w / 2 <= clip.x));
+    // (A lone off-screen piece unlike any on-screen one is a decoration hanging off the edge, not a slide.)
+    const outs = kids.filter(out);
+    if (outs.length >= 2 || (outs.length === 1 && kids.some((o) => !out(o) && Math.abs(o.w - outs[0].w) <= Math.max(8, outs[0].w * 0.1)))) {
       const on = kids.filter((k) => k.x + k.w / 2 > clip.x && k.x + k.w / 2 < clip.x + clip.w);
       if (on.length === 1 && on[0].w >= clip.w * 0.8) {
         for (const k of kids) if (k !== on[0]) (offText += textOf(k), skip("off-screen slide of a one-per-view carousel / marquee (the shown one is kept)"));
@@ -1008,7 +1012,8 @@ const rowCards = (n: any, is: (n: any) => boolean = productCard): any[] => {
   const ws = ks.map((k: any) => k.w);
   // A list's cards are one size; a bento of tall and short tiles is a designed layout (kept as is).
   const hs = ks.map((k: any) => k.h);
-  return Math.max(...ws) <= Math.min(...ws) * 1.3 && Math.max(...hs) <= Math.min(...hs) * 1.3 ? ks : [];
+  // (Tiles only: post cards with longer excerpts and cards with lazy pictures differ in height.)
+  return Math.max(...ws) <= Math.min(...ws) * 1.3 && (is !== categoryCard || Math.max(...hs) <= Math.min(...hs) * 1.3) ? ks : [];
 };
 /** Which list a row of cards is (products, categories, posts), if any. */
 const rowKind = (n: any) => Object.keys(CARDS).find((k) => rowCards(n, CARDS[k]).length > 0);
@@ -1361,11 +1366,12 @@ function sideInsets(n: any, ct: any, c: Ctx): { base: { l: number; r: number }; 
   const ok = (a: number, b: number, w: number) => a >= 0 && b >= 0 && a <= w * 0.2 && b <= w * 0.2;
   if (!ok(l, r, n.w) || (l <= (n.pad?.l || 0) + 2 && r <= (n.pad?.r || 0) + 2)) return undefined;
   const per: Record<string, [number, number]> = {};
+  let [nl, nr] = [l, r]; // what the wider breakpoint left in force (layers cascade down)
   for (const bp of VIEW_BPS) {
     const vb = n.key && c.view?.[bp]?.[n.key], vc = ct.key && c.view?.[bp]?.[ct.key];
     if (!Array.isArray(vb) || !Array.isArray(vc)) continue;
     const pl = vc[0] - vb[0], pr = vb[0] + vb[2] - vc[0] - vc[2];
-    if (ok(pl, pr, vb[2]) && (pl !== l || pr !== r)) per[bp] = [pl, pr];
+    if (ok(pl, pr, vb[2]) && (pl !== nl || pr !== nr)) (per[bp] = [pl, pr]), ([nl, nr] = [pl, pr]);
   }
   return { base: { l, r }, ...(Object.keys(per).length ? { per } : {}) };
 }
@@ -1541,7 +1547,9 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       const badge = n.content?.k === "text" && n.w <= 200 && n.h <= 48 && !wraps(n.content.text);
       if (badge) style.width = n.w;
       const own = { align: alignIn(n, area), config: badge ? { widthUnit: "px" } : share(n, area) };
-      const per = sides?.per ? { responsive: Object.fromEntries(Object.entries(sides.per).map(([bp, [l, r]]) => [bp, { style: { padding: `${pad.t}px ${r}px ${pad.b}px ${l}px` } }])) } : {};
+      // Merged into the inner block's own layers (its gaps, hidden-on-phone, font sizes), not over them.
+      const layers = inside?.opts?.responsive || {};
+      const per = sides?.per ? { responsive: { ...layers, ...Object.fromEntries(Object.entries(sides.per).map(([bp, [l, r]]) => [bp, { ...(layers[bp] || {}), style: { ...(layers[bp]?.style || {}), padding: `${pad.t}px ${r}px ${pad.b}px ${l}px` } }])) } } : {};
       if (inside.type === "container" && !inside.opts?.style?.background) return { ...inside, opts: { ...(inside.opts || {}), ...own, ...per, style: { ...(inside.opts?.style || {}), ...style } } };
       return { type: "container", autoRows: true, opts: { style, ...own, ...per }, children: [inside] };
     }
@@ -1564,6 +1572,12 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         const span = { x: first[0].x, w: last.x + last.w - first[0].x };
         return { type: "container", layout: "row", columnGap: gap, rowGap: Math.max(0, Math.min(n.rowGap ?? 16, 120)), collapse, children, opts: { align: alignIn(span, area), config: share(span, area) } };
       }
+      // [[heading, tabs], "see all"] → [heading, tabs, "see all"]: one row the phone can wrap as the
+      // source does (heading on its own line, tabs and link below). Its measured columns were for
+      // the old nesting, so they are dropped.
+      const hd = n.dir === "row" && n.kids?.length === 2 ? n.kids[0] : undefined;
+      if (hd?.k === "group" && hd.dir === "row" && !hd.mobileOnly && hd.kids?.length >= 2 && hd.kids[0]?.k === "text" && (hd.kids[0].style?.fontSize || 0) >= 20)
+        n = { ...n, key: undefined, kids: [...hd.kids, n.kids[1]] };
       if (n.dir === "row") {
         // Each column runs from its child's left edge to the next child's (the last one to the
         // row's right edge), so space-between / offsets survive; the child is aligned inside it.
@@ -1693,7 +1707,12 @@ function specOf(n: any, c: Ctx, area?: Area): any {
           for (const x of ks) if ((used += x.w + Math.min(gap, 16)) <= PROBE_WIDTHS[bp] - 40) k++;
           return Math.max(1, Math.min(n2, k + (n2 - ks.length)));
         };
-        const collapse = Object.keys(measured).length ? measured : small ? { bp3: fit("bp3"), bp4: fit("bp4") } : undefined;
+        let collapse: Record<string, number> | undefined = Object.keys(measured).length ? measured : small ? { bp3: fit("bp3"), bp4: fit("bp4") } : undefined;
+        // A section heading with its tabs and "see all" link: on a phone the heading takes its own
+        // line and the rest share the next one (not one line each), unless the phone was measured.
+        const lead = keep.length >= 3 && keep[0][2]?.k === "text" && (keep[0][2].style?.fontSize || 0) >= 20 && keep.slice(1).every(([, , k]) => k && hugs(k)) && !(n.key && c.columns?.bp4?.[n.key]);
+        // (Two per line below the heading: the phone may show a link of its own beside the tabs.)
+        if (lead) collapse = { ...(collapse || {}), bp4: 2 };
         // Small pieces hug their content; their row keeps its desktop share only on desktop.
         const rowShare = share(span, area);
         const bp = (g: number) => ({ ...((small || tiles) && rowShare ? { relWidth: 100 } : {}), ...(gap > g ? { columnGap: g } : {}) });
@@ -1705,7 +1724,7 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         // (Only edge to edge: in the centred content column the column's margin already is that inset.)
         const insetPad = c.bleed && !rowShare && inL > 4 && inR > 4 && Math.max(inL, inR) <= n.w * 0.2 ? { l: inL, r: inR } : undefined;
         return {
-          type: "container", layout: "row", columnGap: gap, colWidths, ...(cluster ? { hug: true } : {}), ...(collapse ? { collapse } : {}),
+          type: "container", layout: "row", columnGap: gap, colWidths, ...(cluster ? { hug: true } : {}), ...(lead ? { lead: true } : {}), ...(collapse ? { collapse } : {}),
           ...(rowH > 0 && rowH <= ROW_MIN_MAX ? { rowMin: rowH, rowMinBp: rowMinAt(n, c, rowH) } : {}),
           children: keep.map(([k]) => k), opts: {
             align: alignIn(span, area), config: rowShare, ...(scroll ? { specials: { custom_css: SCROLL_X } } : {}),
@@ -1801,6 +1820,7 @@ function inset(children: any[], key: string | undefined, insets?: Record<string,
   }
   if (!Object.values(per).some((p) => p.relWidth < 100)) return;
   for (const ch of children) {
+    if (ch.bleed) continue; // edge to edge: the content column's measured share is not its width
     const o = (ch.opts = ch.opts || {});
     // Only what fills the column: a block that already keeps its own share is placed by it.
     if (o.config?.relWidth != null || (o.align && o.align !== "fill")) continue;
@@ -1931,6 +1951,16 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
       rowGap: content?.k === "group" && content.dir === "col" ? Math.min(content.gap ?? 16, 160) : undefined,
       autoRows: true,
     });
+    // Desktop spacing is roomier than a phone's: the spacer rows shrink to ¾ on tablet, ½ on phone.
+    const rows = section.runtime?.config?.rows;
+    const spacers = [padTop > 0 ? 0 : -1, padBottom > 0 ? (rows?.length ?? 0) - 1 : -1].filter((i) => i >= 0);
+    if (Array.isArray(rows) && spacers.length && Math.max(padTop, padBottom) > 24) {
+      const rs = (section.runtime.responsive = { ...(section.runtime.responsive || {}) });
+      for (const [bp, f] of [["bp3", 0.75], ["bp4", 0.5]] as const) {
+        const scaled = rows.map((r: any, i: number) => (spacers.includes(i) ? { ...r, min: { ...r.min, absValue: Math.round(r.min.absValue * f) } } : r));
+        rs[bp] = { ...(rs[bp] || {}), config: { ...(rs[bp]?.config || {}), rows: scaled } };
+      }
+    }
     // A header pinned to the top in the source: the section's own sticky position (native setting).
     if (s.sticky && s.y <= 8 && !sections.some((x: any) => x.runtime?.config?.position === "sticky")) {
       section.runtime.config = { ...(section.runtime.config || {}), position: "sticky", stickyPosition: "autotop", stickyTop: 0 };

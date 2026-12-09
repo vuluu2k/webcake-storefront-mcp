@@ -248,6 +248,9 @@ interface RowOpts {
   rowMin?: number;
   /** Per-breakpoint override of rowMin (e.g. { bp3: 0, bp4: 0 } where the phone didn't measure the same height). */
   rowMinBp?: Record<string, number>;
+  /** The first cell (a section heading before its tabs / "see all" link) takes a line of its own
+   *  wherever the row wraps; the others share the lines below. */
+  lead?: boolean;
 }
 const rowTrack = (meta: any) => (meta?.rowMin != null ? { unit: "min/max", min: { unit: "px", absValue: meta.rowMin }, max: { unit: "max-c" } } : ROW_PLACEHOLDER_ROW());
 
@@ -269,7 +272,7 @@ export function rowChildren(container: any, children: any[], opts: RowOpts = {})
   const collapse = { ...ROW_COLLAPSE_DEFAULT, ...(opts.collapse || {}) };
   const columnGap = opts.columnGap ?? 24;
   const rowGap = opts.rowGap ?? 24;
-  const meta = { cols, count: children.length, collapse, columnGap, rowGap, ...(opts.hug ? { hug: true } : {}), ...(opts.rowMin != null ? { rowMin: Math.max(0, Math.round(opts.rowMin)) } : {}), ...(opts.rowMinBp ? { rowMinBp: opts.rowMinBp } : {}) };
+  const meta = { cols, count: children.length, collapse, columnGap, rowGap, ...(opts.hug ? { hug: true } : {}), ...(opts.rowMin != null ? { rowMin: Math.max(0, Math.round(opts.rowMin)) } : {}), ...(opts.rowMinBp ? { rowMinBp: opts.rowMinBp } : {}), ...(opts.lead ? { lead: true } : {}) };
 
   container.runtime = container.runtime || {};
   container.runtime.config = {
@@ -425,6 +428,7 @@ export function buildFromSpec(spec: any) {
         hug: spec.hug,
         rowMin: spec.rowMin,
         rowMinBp: spec.rowMinBp,
+        lead: spec.lead,
       });
     } else {
       stackChildren(node, kids, { rowGap: spec.rowGap, autoRows: spec.autoRows });
@@ -1026,8 +1030,9 @@ function expandNodeToBreakpoints(node: any, site: Record<string, [number, number
       applyAutoResponsive(node, bp, rt.style || {}, style);
       if (isSection) {
         const g = genGridByBp(minW);
-        const sectionRows =
-          baseConfig.rows && baseConfig.rows.length ? clone(baseConfig.rows) : clone(g.rows);
+        // Rows a breakpoint set for itself (same count: smaller spacer rows on a phone) cascade like the rest.
+        const rowsAt = Array.isArray(accConfig.rows) && accConfig.rows.length === baseConfig.rows?.length ? accConfig.rows : baseConfig.rows;
+        const sectionRows = rowsAt && rowsAt.length ? clone(rowsAt) : clone(g.rows);
         config.columns = sectionColumns(bp, minW);
         config.rows = sectionRows;
         config.grid = `3x${sectionRows.length}`;
@@ -1046,7 +1051,8 @@ function expandNodeToBreakpoints(node: any, site: Record<string, [number, number
           if (cm) (cm.slot ??= {})[bp] = [Math.max(0, shown.indexOf(kids.indexOf(ch))), count];
         });
         const k = Math.min(colsForBp(rowMeta, bp), count);
-        const nrows = Math.ceil(count / k);
+        const leads = rowMeta.lead && k < count && count > 1;
+        const nrows = leads ? 1 + Math.ceil((count - 1) / k) : Math.ceil(count / k);
         const base = Array.isArray(baseConfig.columns) && baseConfig.columns.length === rowMeta.cols ? baseConfig.columns : null;
         config.columns =
           k === count && base
@@ -1061,10 +1067,13 @@ function expandNodeToBreakpoints(node: any, site: Record<string, [number, number
       if (cellMeta) {
         const [idx, count] = cellMeta.slot?.[bp] ?? [cellMeta.index, cellMeta.count];
         const k = Math.max(1, Math.min(colsForBp(cellMeta, bp), count));
-        const c = idx % k;
-        const r = Math.floor(idx / k);
+        // A lead cell spans the first line; the rest flow from the second.
+        const leads = cellMeta.lead && k < count && count > 1;
+        const at = leads ? idx - 1 : idx;
+        const c = leads && idx === 0 ? 0 : ((at % k) + k) % k;
+        const r = leads ? (idx === 0 ? 0 : 1 + Math.floor(at / k)) : Math.floor(idx / k);
         config.columnStart = c + 1;
-        config.columnEnd = c + 2;
+        config.columnEnd = leads && idx === 0 ? k + 1 : c + 2;
         config.rowStart = r + 1;
         config.rowEnd = r + 2;
       }
