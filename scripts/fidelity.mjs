@@ -49,7 +49,7 @@ const textBlocks = () => {
 };
 
 async function shoot(browser, url, width, file) {
-  const page = await browser.newPage({ viewport: { width, height: 900 } });
+  const page = await browser.newPage({ viewport: { width, height: 900 }, bypassCSP: true });
   await page.goto(url, { waitUntil: "networkidle", timeout: 60000 }).catch(() => undefined);
   await page.evaluate(async () => {
     for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); }

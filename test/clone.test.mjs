@@ -648,3 +648,47 @@ test("clone: chiều cao hàng đo được chỉ giữ trên tablet/phone khi l
   assert.deepEqual(["bp1", "bp2", "bp3", "bp4"].map((bp) => min(source.sections[0], bp)), [32, 32, 32, 32]);
   assert.deepEqual(["bp1", "bp2", "bp3", "bp4"].map((bp) => min(source.sections[1], bp)), [32, 32, 0, 0]);
 });
+
+test("clone: tràn viền, khoảng cách giữa section, thẻ bo góc thụt lề, padding-tỉ-lệ, bento, tỉ lệ ảnh, dải cuộn ngang, font Google", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const { tuck } = await import("../dist/builder/clone.js");
+  const tile = (x) => ({ k: "box", key: `2/0/${x}`, x, y: 1000, w: 64, h: 64, style: { bg: "rgb(9, 9, 9)", radius: 32 }, pad: { t: 2, r: 2, b: 2, l: 2 }, content: { k: "image", x: x + 2, y: 1002, w: 60, h: 60, src: `https://x.test/s${x}.jpg`, fit: "cover" } });
+  const snap = {
+    viewport: { w: 1440 }, pageBg: "rgb(255, 255, 255)",
+    sections: [
+      // a full-width banner picture held by a padding-bottom ratio box
+      { k: "section", key: "0", x: 0, y: 0, w: 1440, h: 600, style: {}, content: { k: "box", key: "0/0", x: 0, y: 0, w: 1440, h: 600, style: { bg: "rgb(247, 247, 247)" }, pad: { t: 0, r: 0, b: 600, l: 0 }, content: { k: "image", key: "0/0/0", x: 0, y: 0, w: 1440, h: 600, src: "https://x.test/hero.jpg" } } },
+      // 80px of page between the banner and this one
+      { k: "section", key: "1", x: 0, y: 680, w: 1440, h: 100, style: {}, content: T(60, 700, 400, 40, "Mới về", { style: { fontSize: 32, color: "rgb(0, 0, 0)", fontFamily: "Inter" } }) },
+      // a strip of 11 story circles, not measured on the phone
+      { k: "section", key: "2", x: 0, y: 1000, w: 1440, h: 64, style: {}, content: { k: "group", dir: "row", key: "2/0", gap: 24, x: 248, y: 1000, w: 944, h: 64, kids: Array.from({ length: 11 }, (_, i) => tile(248 + i * 88)) } },
+      // a grey rounded panel narrower than the page
+      { k: "section", key: "3", x: 60, y: 1100, w: 1320, h: 200, style: { bg: "rgb(242, 242, 242)", radius: 16 }, pad: { t: 40, r: 40, b: 40, l: 40 }, content: T(100, 1140, 600, 40, "Đặc quyền thành viên") },
+    ],
+  };
+  const out = snapshotToSource(snap);
+  const src = finalizeForRender(out.source);
+  const [hero, title, strip, panel] = src.sections;
+  // edge to edge: the banner spans the section's margin columns; the ratio padding is not kept
+  assert.deepEqual([hero.children[0].bp1.config.columnStart, hero.children[0].bp1.config.columnEnd], [1, 4]);
+  assert.ok(!/600px/.test(String(hero.children[0].bp1.style.padding || "")));
+  // the 80px page gap lands on the plain banner section's bottom spacer row
+  assert.equal(hero.bp1.config.rows.at(-1).min.absValue, 80);
+  // the source's Google font, which the renderer can load
+  assert.equal(title.children[0].bp1.style.fontFamily, "Inter");
+  // the strip keeps one line on the phone and scrolls sideways (element CSS); tiles keep 64px, circles stay round
+  const row = strip.children[0];
+  assert.match(row.specials.custom_css, /overflow-x: auto/);
+  assert.equal(row.bp4.config.columns.length, 11);
+  assert.equal(row.children[0].bp4.config.widthUnit, "px");
+  assert.equal(row.children[0].children[0].bp1.style.aspectRatio, "60 / 60");
+  // the panel: plain full-width section, the paint and corners on a box inside it
+  assert.equal(panel.bp1.style.background, undefined);
+  assert.equal(panel.children[0].bp1.style.background, "rgb(242, 242, 242)");
+  assert.match(panel.children[0].bp1.style.borderRadius, /^16px/);
+  // bento: the tile under the short middle one joins its column
+  const t = (x, y, h, key) => ({ k: "box", key, x, y, w: 400, h, style: { bgImage: `https://x.test/${key}.jpg` } });
+  const bento = tuck({ k: "group", dir: "col", x: 0, y: 0, w: 1224, h: 560, kids: [{ k: "group", dir: "row", x: 0, y: 0, w: 1224, h: 560, kids: [t(0, 0, 560, "a"), t(412, 0, 274, "b"), t(824, 0, 560, "d")] }, t(412, 286, 274, "c")] });
+  assert.equal(bento.kids.length, 1);
+  assert.deepEqual(bento.kids[0].kids[1].kids.map((k) => k.key), ["b", "c"]);
+});

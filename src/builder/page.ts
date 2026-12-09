@@ -371,21 +371,31 @@ export function buildSection(childSpecs: any[] = [], sectionOpts: any = {}) {
     rowGap: sectionOpts.rowGap,
     autoRows: sectionOpts.autoRows,
   });
+  // spec.bleed: edge to edge — across the margin columns too (a full-width banner, a painted bar).
+  childSpecs.forEach((sp: any, i: number) => {
+    if (sp?.bleed && children[i]?.runtime?.config) Object.assign(children[i].runtime.config, { columnStart: 1, columnEnd: 4 });
+  });
   // Section vertical padding the TEMPLATE-NATIVE way: a fixed-height spacer GRID ROW at the
   // top and bottom, content rows in between (real templates do exactly this — the storefront
   // ignores CSS `padding` on a section, build_section only emits the grid). Default 64px;
   // pass sectionOpts.padY (0 disables, e.g. a full-bleed hero).
+  // padTop / padBottom set each side on its own (a clone keeps the source's uneven spacing).
   const padY = sectionOpts.padY != null ? sectionOpts.padY : 64;
+  const top = sectionOpts.padTop ?? padY;
+  const bottom = sectionOpts.padBottom ?? padY;
   section.runtime = section.runtime || {};
   const cfg = section.runtime.config || (section.runtime.config = {});
-  if (padY > 0 && Array.isArray(cfg.rows)) {
-    const spacer = () => ({ unit: "min/max", min: { unit: "px", absValue: padY }, max: { unit: "max-c" } });
-    cfg.rows = [spacer(), ...cfg.rows, spacer()];
-    cfg.grid = `3x${cfg.rows.length}`;
-    for (const c of children) {
-      const cc = c.runtime && c.runtime.config;
-      if (cc) { cc.rowStart = (cc.rowStart || 1) + 1; cc.rowEnd = (cc.rowEnd || 2) + 1; }
+  if (Array.isArray(cfg.rows)) {
+    const spacer = (h: number) => ({ unit: "min/max", min: { unit: "px", absValue: h }, max: { unit: "max-c" } });
+    if (top > 0) {
+      cfg.rows = [spacer(top), ...cfg.rows];
+      for (const c of children) {
+        const cc = c.runtime && c.runtime.config;
+        if (cc) { cc.rowStart = (cc.rowStart || 1) + 1; cc.rowEnd = (cc.rowEnd || 2) + 1; }
+      }
     }
+    if (bottom > 0) cfg.rows = [...cfg.rows, spacer(bottom)];
+    cfg.grid = `3x${cfg.rows.length}`;
   }
   // Section style carries background only (padding is done via the spacer rows above).
   section.runtime.style = { ...(sectionOpts.style || {}) };

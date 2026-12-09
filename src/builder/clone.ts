@@ -10,6 +10,7 @@
 //    column widths from the measured boxes (collapses on tablet/mobile), a column → stack.
 //    Nothing becomes custom code; what can't be mapped is counted in `notes`.
 import { buildSection, walk } from "./page.js";
+import { RENDER_GOOGLE_FONTS } from "./google-fonts.js";
 import { PRICE } from "./native-first.js";
 
 // Browser globals for captureInPage (the project compiles without the DOM lib).
@@ -134,6 +135,30 @@ export async function captureInPage(opts: any = {}): Promise<any> {
         return { x: r.x, w: r.w };
       }
     return { x: 0, w: W };
+  };
+  // A slider: some children sit wholly outside the box that clips them. One slide per view →
+  // keep the slide on screen; several per view → keep them all, `slider` per row as shown.
+  const slides = (el: any, kids: any[]): { kids: any[]; slider: number; clip: { x: number; w: number } } => {
+    let slider = 0;
+    const clip = clipOf(el);
+    // "Outside" by its middle: a slide parked a few px into the view (a 5px gutter) still counts.
+    if (kids.some((k) => k.x + k.w / 2 >= clip.x + clip.w || k.x + k.w / 2 <= clip.x)) {
+      const on = kids.filter((k) => k.x + k.w / 2 > clip.x && k.x + k.w / 2 < clip.x + clip.w);
+      if (on.length === 1 && on[0].w >= clip.w * 0.8) {
+        for (const k of kids) if (k !== on[0]) (offText += textOf(k), skip("off-screen slide of a one-per-view carousel / marquee (the shown one is kept)"));
+        kids = on;
+      } else if (on.length) {
+        slider = on.length;
+        // A looping slider parks slides before the view: they go after the last one, so the grid
+        // starts with the cards the visitor saw first.
+        const before = kids.filter((k) => k.x + k.w / 2 <= clip.x);
+        const ks = [...kids].sort((a, b) => a.x - b.x);
+        const gap = ks.length > 1 ? Math.max(0, ks[1].x - ks[0].x - ks[0].w) : 0;
+        const dx = Math.max(...kids.map((k) => k.x + k.w)) + gap - Math.min(...kids.map((k) => k.x));
+        for (const k of before) shift(k, dx);
+      }
+    }
+    return { kids, slider, clip };
   };
   const pads = (s: any) => ({ t: px(s.paddingTop), r: px(s.paddingRight), b: px(s.paddingBottom), l: px(s.paddingLeft) });
   const INLINE = new Set(["A", "SPAN", "STRONG", "B", "EM", "I", "U", "SMALL", "BR", "SUP", "SUB", "MARK", "CODE", "S", "DEL", "LABEL", "ABBR", "TIME", "FONT", "Q", "CITE"]);
@@ -344,7 +369,10 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     }
     if (t === "SVG") {
       const html = el.outerHTML;
-      if (html.length > 12000) return (skip("large svg"), null);
+      // A detailed logo can run to 100k+ characters: a logo-sized one is kept (it goes up as a PNG),
+      // a big illustration is not.
+      const logo = r.w <= 320 && r.h <= 160;
+      if (html.length > (logo ? 200000 : 12000)) return (skip("large svg"), null);
       return { k: "icon", ...r, svg: html, color: s.color };
     }
     if (t === "VIDEO") {
@@ -417,26 +445,9 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       const n = node(c);
       if (n) kids.push(n);
     }
-    // A slider: some children sit wholly outside the box that clips them. One slide per view →
-    // keep the slide on screen; several per view → keep them all, `slider` per row as shown.
-    let slider = 0;
-    const clip = clipOf(el);
-    if (kids.some((k) => k.x >= clip.x + clip.w - 2 || k.x + k.w <= clip.x + 2)) {
-      const on = kids.filter((k) => k.x + k.w / 2 > clip.x && k.x + k.w / 2 < clip.x + clip.w);
-      if (on.length === 1 && on[0].w >= clip.w * 0.8) {
-        for (const k of kids) if (k !== on[0]) (offText += textOf(k), skip("off-screen slide of a one-per-view carousel / marquee (the shown one is kept)"));
-        kids = on;
-      } else if (on.length) {
-        slider = on.length;
-        // A looping slider parks slides before the view: they go after the last one, so the grid
-        // starts with the cards the visitor saw first.
-        const before = kids.filter((k) => k.x + k.w / 2 <= clip.x);
-        const ks = [...kids].sort((a, b) => a.x - b.x);
-        const gap = ks.length > 1 ? Math.max(0, ks[1].x - ks[0].x - ks[0].w) : 0;
-        const dx = Math.max(...kids.map((k) => k.x + k.w)) + gap - Math.min(...kids.map((k) => k.x));
-        for (const k of before) shift(k, dx);
-      }
-    }
+    const sl = slides(el, kids);
+    kids = sl.kids;
+    const { slider, clip } = sl;
     const loose = arr(el.childNodes).filter((n) => n.nodeType === 3 && (n.textContent || "").trim()).map((n) => (n.textContent || "").trim()).join(" ");
     if (loose) kids.unshift({ k: "text", ...r, h: Math.max(16, px(s.lineHeight) || px(s.fontSize) * 1.4), tag: "p", html: esc(loose), text: loose, style: textStyle(s) });
     if (!kids.length) return painted(b) && r.h > 3 ? { k: "box", ...r, style: b, pad: pads(s) } : null;
@@ -521,11 +532,14 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     // (title/price/variants) is content.
     const atTop = r.y < 300 && r.h < 400;
     const role = atTop && (b.tagName === "HEADER" || b.querySelector(":scope > nav, header") || (s.position === "fixed" && r.y <= 8)) ? "header" : b.tagName === "FOOTER" ? "footer" : b.tagName === "NAV" ? "nav" : undefined;
-    const content = kids.filter(Boolean);
+    const sl = self ? { kids: kids.filter(Boolean), slider: 0, clip: { x: 0, w: W } } : slides(b, kids.filter(Boolean));
+    const content = sl.kids;
     if (!content.length && !painted(boxStyle(s))) continue;
     const own = self ? {} : boxStyle(s);
     const style = own.bg || own.bgImage || own.gradient ? own : { ...(inherited.get(b) || {}), ...own };
     sections.push({ k: "section", ...r, key: keyOf(b), tag: b.tagName, role, style, pad: pads(s), sticky: s.position === "sticky" || s.position === "fixed" || undefined, content: content.length === 1 ? content[0] : content.length ? arrange(content, r, keyOf(b)) : null });
+    const last = sections[sections.length - 1].content;
+    if (sl.slider && last?.k === "group" && last.dir === "row") Object.assign(last, { slider: sl.slider, clipW: sl.clip.w });
   }
   // Thin bands with the same background as their neighbour (a section title above its grid)
   // belong to one section.
@@ -719,6 +733,8 @@ interface Ctx {
   fonts: Record<string, number>;
   images: string[];
   W: number;
+  /** Speccing a section child that runs edge to edge (not inside the centred content column). */
+  bleed?: boolean;
 }
 const note = (c: Ctx, k: string) => (c.notes[k] = (c.notes[k] || 0) + 1);
 
@@ -802,6 +818,9 @@ const fontStyle = (c: Ctx, st: any = {}) => {
   if (st.fontStyle) o.fontStyle = st.fontStyle;
   if (st.textDecoration) o.textDecoration = st.textDecoration;
   if (st.fontFamily) c.fonts[st.fontFamily] = (c.fonts[st.fontFamily] || 0) + 1;
+  // The source's own face when the storefront can load it (a Google Font it knows by name):
+  // otherwise text set in the site font runs wider or narrower and breaks one-line labels.
+  if (st.fontFamily && RENDER_GOOGLE_FONTS.has(st.fontFamily)) o.fontFamily = st.fontFamily;
   return o;
 };
 
@@ -857,6 +876,8 @@ function viewLayers(n: any, c: Ctx) {
   let hidden = !!n.mobileOnly;
   let fs = n.style?.fontSize;
   let h = n.h;
+  let w = n.w;
+  let ar = n.w / Math.max(1, n.h);
   let src = n.src;
   for (const bp of VIEW_BPS) {
     const v = n.mobileOnly ? (n.mobileOnly.includes(bp) ? [] : 0) : n.key ? c.view?.[bp]?.[n.key] : undefined;
@@ -864,7 +885,14 @@ function viewLayers(n: any, c: Ctx) {
     if (now !== hidden) set(bp, "config", "isHidden", (hidden = now));
     if (!Array.isArray(v) || v.length < 5) continue;
     if ((n.k === "text" || n.k === "button") && fs && v[4] && v[4] !== fs) set(bp, "style", "fontSize", `${(fs = v[4])}px`);
+    // Cascades down like every layer: compared with the ratio the wider breakpoint left in force.
+    if (n.k === "image" && v[2] > 0 && v[3] > 0 && Math.abs(v[2] / v[3] - ar) > ar * 0.05) set(bp, "style", "aspectRatio", `${v[2]} / ${v[3]}`), (ar = v[2] / v[3]);
     if (n.k === "image" && (n.cover || v[2] >= PROBE_WIDTHS[bp] * 0.9) && v[3] > 0 && Math.abs(v[3] - h) > 4) set(bp, "style", "height", (h = v[3]));
+    // A small fixed-size picture (logo, badge, icon) the source shrinks on narrower screens: its size there.
+    else if (n.k === "image" && n.w <= 240 && v[2] > 0 && v[3] > 0 && Math.abs(v[2] - w) > Math.max(4, w * 0.1)) {
+      set(bp, "style", "width", (w = v[2]));
+      set(bp, "style", "height", (h = v[3]));
+    }
     // Art direction: another picture with another shape here (config.src per breakpoint = the
     // storefront's <picture> sources). A mere resolution variant (same shape) is not worth a copy.
     const ratio = n.w / Math.max(1, n.h);
@@ -972,11 +1000,15 @@ const rowCards = (n: any, is: (n: any) => boolean = productCard): any[] => {
   if (n?.k !== "group" || n.dir !== "row" || n.mobileOnly) return [];
   const ks = (n.kids || []).filter((k: any) => k && !k.mobileOnly);
   if (ks.length < 2 || !ks.every(is)) return [];
+  // A stack of two picture tiles (a bento column) is two cards, not one.
+  if (ks.some((k: any) => k.k === "group" && (k.kids || []).filter(picCard).length > 1)) return [];
   // Cards known by their link only must each open their own page: feature tiles that all lead to
   // the one product (a single-product landing page) or to one sale collection are not a list.
   if ((is !== productCard || !ks.every(priced)) && new Set(ks.map((k: any) => mainLink(k)?.href)).size < ks.length) return [];
   const ws = ks.map((k: any) => k.w);
-  return Math.max(...ws) <= Math.min(...ws) * 1.3 ? ks : [];
+  // A list's cards are one size; a bento of tall and short tiles is a designed layout (kept as is).
+  const hs = ks.map((k: any) => k.h);
+  return Math.max(...ws) <= Math.min(...ws) * 1.3 && Math.max(...hs) <= Math.min(...hs) * 1.3 ? ks : [];
 };
 /** Which list a row of cards is (products, categories, posts), if any. */
 const rowKind = (n: any) => Object.keys(CARDS).find((k) => rowCards(n, CARDS[k]).length > 0);
@@ -1302,8 +1334,8 @@ function overlay(n: any, c: Ctx, area?: Area): any {
     const fit = (p: any) => (keep ? { ...p, config: { ...p.config, widthUnit: undefined, relWidth: undefined } } : p);
     const o = (cap.opts = { ...(cap.opts || {}), align: undefined });
     const base = fit(at);
-    o.config = { ...(o.config || {}), ...base.config };
-    if (keep) for (const k of ["widthUnit", "relWidth"]) if (base.config[k] === undefined) delete o.config[k];
+    // A pill / button keeps its own width (fit() blanked the cell's): only set keys are applied.
+    o.config = { ...(o.config || {}), ...Object.fromEntries(Object.entries(base.config).filter(([, x]) => x !== undefined)) };
     o.style = { ...(o.style || {}), ...base.style };
     // At tablet/phone width the source may move or widen the caption (a full-width block on phones).
     const ref = n.back?.key || n.key;
@@ -1322,6 +1354,47 @@ function overlay(n: any, c: Ctx, area?: Area): any {
   const style = pic ? { ...(n.back.radius ? { borderRadius: corners(n.back.radius), overflow: "hidden" } : {}) } : { ...bgStyle(n.style) };
   return { type: "container", layer: true, rowMin: pic ? 0 : n.h, children: kids, opts: { style, align: alignIn(n, area), config: share(n, area) } };
 }
+/** How far a box's one inner block sits in from the box's left/right edges, when that is more than
+ *  the box's own padding: at 1440 and at each probed width (where both were measured). */
+function sideInsets(n: any, ct: any, c: Ctx): { base: { l: number; r: number }; per?: Record<string, [number, number]> } | undefined {
+  const l = Math.round(ct.x - n.x), r = Math.round(n.x + n.w - ct.x - ct.w);
+  const ok = (a: number, b: number, w: number) => a >= 0 && b >= 0 && a <= w * 0.2 && b <= w * 0.2;
+  if (!ok(l, r, n.w) || (l <= (n.pad?.l || 0) + 2 && r <= (n.pad?.r || 0) + 2)) return undefined;
+  const per: Record<string, [number, number]> = {};
+  for (const bp of VIEW_BPS) {
+    const vb = n.key && c.view?.[bp]?.[n.key], vc = ct.key && c.view?.[bp]?.[ct.key];
+    if (!Array.isArray(vb) || !Array.isArray(vc)) continue;
+    const pl = vc[0] - vb[0], pr = vb[0] + vb[2] - vc[0] - vc[2];
+    if (ok(pl, pr, vb[2]) && (pl !== l || pr !== r)) per[bp] = [pl, pr];
+  }
+  return { base: { l, r }, ...(Object.keys(per).length ? { per } : {}) };
+}
+
+/** A bento grid (one tile spanning two rows beside two stacked ones) comes out of the capture as a
+ *  row plus the tiles that sit under its shorter members: each of those goes into a column with the
+ *  tile above it, so the grid keeps its shape instead of growing a row of leftovers. */
+export function tuck(n: any): any {
+  if (n?.k !== "group" || n.dir !== "col" || !Array.isArray(n.kids) || n.kids.length < 2) return n;
+  const kids = [...n.kids];
+  for (let i = 0; i < kids.length; i++) {
+    const row = kids[i];
+    if (row?.k !== "group" || row.dir !== "row" || !Array.isArray(row.kids)) continue;
+    const bottom = row.y + row.h;
+    let rk = [...row.kids];
+    for (let j = i + 1; j < kids.length; j++) {
+      const e = kids[j];
+      if (!e || e.mobileOnly || e.y >= bottom - 2) break;
+      const at = rk.findIndex((k: any) => Math.abs(k.x - e.x) <= 4 && Math.abs(k.w - e.w) <= 8 && e.y >= k.y + k.h - 2);
+      if (at < 0) break;
+      const k = rk[at];
+      rk[at] = { k: "group", dir: "col", x: k.x, y: k.y, w: k.w, h: e.y + e.h - k.y, gap: Math.max(0, e.y - k.y - k.h), kids: [k, e] };
+      kids.splice(j--, 1);
+    }
+    if (rk.some((k: any, x: number) => k !== row.kids[x])) kids[i] = { ...row, kids: rk };
+  }
+  return kids.length === n.kids.length && kids.every((k, i) => k === n.kids[i]) ? n : { ...n, kids };
+}
+
 function spec(n: any, c: Ctx, area?: Area): any {
   if (!n) return null;
   const sp = withView(specOf(n, c, area), n, c);
@@ -1356,7 +1429,10 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       const custom = n.pos ? `object-position: ${n.pos};\n& img { object-position: ${n.pos}; }` : "";
       if (custom) note(c, "CSS fallback (specials.custom_css): picture crop anchored off-centre (object-position) — no native image setting");
       const specials = { ...(n.alt ? { image_alt: n.alt } : {}), ...(custom ? { custom_css: custom } : {}) };
-      return { type: "image", opts: { src: n.src, width: n.w, height: n.h, align: placeOf(n, area), config: fixedOrShare(n, area), specials: Object.keys(specials).length ? specials : undefined, style: { ...(n.radius ? { borderRadius: corners(n.radius) } : {}), ...(n.fit && n.fit !== "fill" ? { objectFit: n.fit } : {}) } } };
+      // The box's measured shape: an image's height follows its file's own ratio otherwise
+      // (heightUnit auto), so a portrait photo cropped to a circle / square card would stretch.
+      const shape = n.w > 0 && n.h > 0 ? { aspectRatio: `${Math.round(n.w)} / ${Math.round(n.h)}` } : {};
+      return { type: "image", opts: { src: n.src, width: n.w, height: n.h, align: placeOf(n, area), config: fixedOrShare(n, area), specials: Object.keys(specials).length ? specials : undefined, style: { ...shape, ...(n.radius ? { borderRadius: corners(n.radius) } : {}), ...(n.fit && n.fit !== "fill" ? { objectFit: n.fit } : {}) } } };
     }
     case "icon": {
       note(c, "svg icon → image (data URI; rehost_images uploads it as PNG)");
@@ -1447,7 +1523,15 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       const inside = ct ? spec(ct, c, inner(n)) : null;
       // A stack inside measured its own insets from this box's edge (padding + offsets): they win.
       const ins = (inside?.type === "container" && !inside.opts?.style?.background && inside.pad) || {};
-      const pad: any = Object.fromEntries(["t", "r", "b", "l"].map((k) => [k, ins[k] ?? n.pad?.[k] ?? 0]));
+      // Padding the content doesn't actually sit inside (padding-bottom:50% holding an absolutely
+      // placed picture's shape): only the space really left around the content counts.
+      const room: any = ct ? { t: ct.y - n.y, r: n.x + n.w - ct.x - ct.w, b: n.y + n.h - ct.y - ct.h, l: ct.x - n.x } : {};
+      const real = (k: string) => (n.pad?.[k] && room[k] != null && n.pad[k] > room[k] + 2 ? Math.max(0, Math.round(room[k])) : n.pad?.[k]);
+      const pad: any = Object.fromEntries(["t", "r", "b", "l"].map((k) => [k, ins[k] ?? real(k) ?? 0]));
+      // One block filling the box but inset from its edges (a centred max-width wrapper inside a
+      // full-width bar): that inset is the box's side padding, at each width as the source has it.
+      const sides = ct && !inside?.pad && inside?.opts?.config?.relWidth == null ? sideInsets(n, ct, c) : undefined;
+      if (sides) Object.assign(pad, sides.base);
       const style = { ...bgStyle(n.style), ...(pad.t || pad.l || pad.r || pad.b ? { padding: `${pad.t}px ${pad.r}px ${pad.b}px ${pad.l}px` } : {}), height: n.h };
       // A swatch / dot / divider keeps its size (and place) instead of stretching across its cell.
       if (!inside) return { type: "rectangle", opts: { style: { ...bgStyle(n.style), height: n.h, width: n.w }, align: placeOf(n, area) ?? "left", config: fixedOrShare(n, area) } };
@@ -1457,13 +1541,14 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       const badge = n.content?.k === "text" && n.w <= 200 && n.h <= 48 && !wraps(n.content.text);
       if (badge) style.width = n.w;
       const own = { align: alignIn(n, area), config: badge ? { widthUnit: "px" } : share(n, area) };
-      if (inside.type === "container" && !inside.opts?.style?.background) return { ...inside, opts: { ...(inside.opts || {}), ...own, style: { ...(inside.opts?.style || {}), ...style } } };
-      return { type: "container", autoRows: true, opts: { style, ...own }, children: [inside] };
+      const per = sides?.per ? { responsive: Object.fromEntries(Object.entries(sides.per).map(([bp, [l, r]]) => [bp, { style: { padding: `${pad.t}px ${r}px ${pad.b}px ${l}px` } }])) } : {};
+      if (inside.type === "container" && !inside.opts?.style?.background) return { ...inside, opts: { ...(inside.opts || {}), ...own, ...per, style: { ...(inside.opts?.style || {}), ...style } } };
+      return { type: "container", autoRows: true, opts: { style, ...own, ...per }, children: [inside] };
     }
     case "list":
       return LISTS[n.kind](n, c);
     case "group": {
-      n = { ...n, kids: foldSearchIcons(n.kids || []) };
+      n = tuck({ ...n, kids: foldSearchIcons(n.kids || []) });
       const kind = rowKind(n);
       if (kind && rowCards(n, CARDS[kind]).length >= (n.slider ? 2 : 3)) return LISTS[kind](n, c);
       if (n.dir === "row" && n.wrap) {
@@ -1573,18 +1658,31 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         // A strip of small tiles (story circles, logos, swatches): each keeps its pixel size and the
         // strip wraps as many per line as fit, instead of one stretched tile per line on a phone.
         const tiles = !n.slider && ks.length >= 4 && ks.every((k: any) => k.w <= 120 && k.h <= 120 && (k.k === "box" || k.k === "image"));
+        let scroll = false;
         if (tiles) {
           const tw = Math.max(...ks.map((k: any) => k.w));
           // The gap each breakpoint really uses (the row's responsive columnGap below); measured columns win.
           const bpGap: Record<string, number> = { bp2: gap, bp3: Math.min(gap, 24), bp4: Math.min(gap, 16) };
           for (const bp of ["bp2", "bp3", "bp4"]) measured[bp] ??= Math.max(1, Math.min(n2, Math.floor((PROBE_WIDTHS[bp] - 2 * GRID_MARGIN[bp] + bpGap[bp]) / (tw + bpGap[bp]))));
+          // Not found on a phone (the source swaps in a scroller there) and it would stack three
+          // lines deep or more: one swipeable line instead, like a story strip. No native setting
+          // scrolls a container sideways → element-scoped CSS on tablet/phone only.
+          if (!n.key || !c.columns?.bp4?.[n.key]) {
+            if (Math.ceil(n2 / measured.bp4) >= 3) {
+              measured.bp3 = measured.bp4 = n2;
+              scroll = true;
+              note(c, "CSS fallback (specials.custom_css): a strip of small tiles scrolls sideways on tablet/phone — no native container setting does");
+            }
+          }
           // Centred in its cell only where the strip wraps (a space-between logo row keeps its places on desktop).
           const centre = { bp2: { config: { constraintX: ["centerLeft"] } }, bp3: { config: { constraintX: ["centerLeft"] } }, bp4: { config: { constraintX: ["centerLeft"] } } };
           for (const [sp, , k] of keep) {
             if (!k) continue;
             const o = (sp.opts = { ...(sp.opts || {}), config: { ...(sp.opts?.config || {}), widthUnit: "px", relWidth: undefined }, style: { ...(sp.opts?.style || {}), width: k.w } });
+            // "fill" would stretch the tile back to its cell (widthUnit %), undoing its pixel size.
             if (cluster) o.align = "center";
-            else o.responsive = Object.fromEntries(Object.entries(centre).map(([bp, l]) => [bp, { ...(o.responsive?.[bp] || {}), config: { ...(o.responsive?.[bp]?.config || {}), ...l.config } }]));
+            else if (o.align === "fill") o.align = "left";
+            if (!cluster) o.responsive = Object.fromEntries(Object.entries(centre).map(([bp, l]) => [bp, { ...(o.responsive?.[bp] || {}), config: { ...(o.responsive?.[bp]?.config || {}), ...l.config } }]));
           }
         }
         // Unmeasured small pieces stay one row only as far as they fit the screen, then wrap
@@ -1600,11 +1698,20 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         const rowShare = share(span, area);
         const bp = (g: number) => ({ ...((small || tiles) && rowShare ? { relWidth: 100 } : {}), ...(gap > g ? { columnGap: g } : {}) });
         // A desktop gutter (space-between can measure 100px+) shrinks on tablet/phone.
-        const responsive = Object.keys(bp(24)).length ? { bp3: { config: bp(24) }, bp4: { config: bp(16) } } : undefined;
+        const responsive: any = Object.keys(bp(24)).length ? { bp3: { config: bp(24) }, bp4: { config: bp(16) } } : undefined;
+        // A full-width row whose pieces start in from its edges (a logo 48px from the bar's edge):
+        // that inset is the row's side padding — 16px at most on tablet/phone.
+        const inL = Math.round(left - n.x), inR = Math.round(n.x + n.w - right);
+        // (Only edge to edge: in the centred content column the column's margin already is that inset.)
+        const insetPad = c.bleed && !rowShare && inL > 4 && inR > 4 && Math.max(inL, inR) <= n.w * 0.2 ? { l: inL, r: inR } : undefined;
         return {
           type: "container", layout: "row", columnGap: gap, colWidths, ...(cluster ? { hug: true } : {}), ...(collapse ? { collapse } : {}),
           ...(rowH > 0 && rowH <= ROW_MIN_MAX ? { rowMin: rowH, rowMinBp: rowMinAt(n, c, rowH) } : {}),
-          children: keep.map(([k]) => k), opts: { align: alignIn(span, area), config: rowShare, ...(responsive ? { responsive } : {}) },
+          children: keep.map(([k]) => k), opts: {
+            align: alignIn(span, area), config: rowShare, ...(scroll ? { specials: { custom_css: SCROLL_X } } : {}),
+            ...(insetPad ? { style: { padding: `0px ${insetPad.r}px 0px ${insetPad.l}px` } } : {}),
+            ...(responsive || insetPad ? { responsive: insetPad ? Object.fromEntries(["bp3", "bp4"].map((b) => [b, { ...(responsive?.[b] || {}), style: { padding: `0px ${Math.min(16, insetPad.r)}px 0px ${Math.min(16, insetPad.l)}px` } }])) : responsive } : {}),
+          },
         };
       }
       const lr = labelRow(n);
@@ -1640,6 +1747,9 @@ function specOf(n: any, c: Ctx, area?: Area): any {
 /** A multi-card slider → the builder's carousel (a track of cards that slides by arrows/swipe):
  *  every card kept, each `relSlideWidth` % of the window wide per breakpoint as measured, so the
  *  same number of cards shows on desktop, tablet and phone. */
+/** Tablet/phone (the builder's bp3/bp4, ≤992px): the row scrolls sideways instead of widening the page. */
+const SCROLL_X = "@media (max-width: 992px) {\noverflow-x: auto;\nscrollbar-width: none;\n}";
+
 function carousel(n: any, c: Ctx, children: any[], ks: any[], gap: number) {
   const ws = ks.map((k: any) => k.w).sort((a: number, b: number) => a - b);
   const cw = ws[ws.length >> 1];
@@ -1740,6 +1850,11 @@ function mobileOnly(sections: any[], pr: Record<string, any>, c: Ctx): number {
 }
 
 /** A captured page → { sections } built with the builder's own layout helpers. */
+/** Spans the whole viewport in the source and paints it there (a banner picture, a coloured bar,
+ *  side-by-side pictures): the clone runs it edge to edge too, not inside the centred content column. */
+export const edgeToEdge = (n: any, W: number) =>
+  !!n && n.w >= W - 16 && parts(n).some((p) => (p.k === "image" || painted(p.style)) && p.w >= W * 0.3);
+
 export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {}) {
   // Per-width passes: snap.probes[bp] (PROBE_SCRIPT) — or the older split columns/slides/insets.
   const pr: Record<string, any> = snap?.probes || {};
@@ -1757,33 +1872,62 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
   const white = (col?: string) => !col || /^rgba?\(255, 255, 255(, 1)?\)$/.test(col);
   const sections: any[] = [];
   const roles: string[] = [];
-  for (const s of snap?.sections || []) {
+  // Space between two sections (a margin in the source) is padding in the builder: the plain
+  // section of the two takes it — the one above at its bottom, else the one below at its top —
+  // so a coloured band never paints the page's white gap.
+  const srcs: any[] = snap?.sections || [];
+  const own = (x: any) => {
+    const st = x?.style || {};
+    return !!(st.bgImage || st.gradient || st.border || st.shadow || (painted({ bg: st.bg }) && st.bg !== c.pageBg && !(white(st.bg) && white(c.pageBg))));
+  };
+  const gapTop = srcs.map(() => 0), gapBot = srcs.map(() => 0);
+  srcs.forEach((x, i) => {
+    const g = i > 0 ? Math.round(x.y - (srcs[i - 1].y + srcs[i - 1].h)) : 0;
+    if (g < 4 || g > 200) return;
+    if (!own(srcs[i - 1]) || own(x)) gapBot[i - 1] += g; else gapTop[i] += g;
+  });
+  for (let si = 0; si < srcs.length; si++) {
+    let s = srcs[si];
+    // A painted card narrower than the page (a rounded grey panel with margins): the section stays
+    // plain and full width, the card is a box inside it with the paint, corners and padding.
+    if (own(s) && s.x >= 8 && s.x + s.w <= c.W - 8 && s.content)
+      s = { ...s, x: 0, w: c.W, style: {}, pad: {}, content: { k: "box", frame: true, x: s.x, y: s.y, w: s.w, h: s.h, style: s.style, pad: s.pad, content: s.content } };
     if (opts.skipChrome && (s.role === "header" || s.role === "footer" || s.role === "nav")) {
       note(c, `${s.role} skipped (the site's own global header/footer is used)`);
       continue;
     }
     // A group that took the section's own frame sits inside its padding (the section pads it with
     // spacer rows): measured with the padding, its row would be taller by it.
-    const content = s.content?.k === "group" && s.content.y === s.y && s.content.h === s.h && (s.pad?.t || s.pad?.b)
+    let content = s.content?.k === "group" && s.content.y === s.y && s.content.h === s.h && (s.pad?.t || s.pad?.b)
       ? { ...s.content, y: s.y + (s.pad.t || 0), h: Math.max(1, s.h - (s.pad.t || 0) - (s.pad.b || 0)) }
       : s.content;
     // The section's children: a column group stacks; anything else is one child.
+    content = tuck(content);
     const grid = lineUp(content);
     const childNodes = grid ? [grid] : content?.k === "group" && content.dir === "col" ? withLists(content.kids) : content ? [content] : [];
-    const children = childNodes.map((n: any) => spec(n, c, n.mobileOnly ? undefined : inner(s))).filter(Boolean);
+    const children = childNodes.map((n: any) => {
+      c.bleed = edgeToEdge(n, c.W);
+      const sp = spec(n, c, n.mobileOnly ? undefined : n.frame ? { x: n.x, w: n.w } : inner(s));
+      const out = sp && c.bleed ? { ...sp, bleed: true } : sp;
+      c.bleed = false;
+      return out;
+    }).filter(Boolean);
     inset(children, s.key, insets);
     const pad = s.pad || {};
     const geo = childNodes.filter((n: any) => !n.mobileOnly);
     const firstY = geo.length ? Math.min(...geo.map((n: any) => n.y)) : s.y;
     const lastY = geo.length ? Math.max(...geo.map((n: any) => n.y + n.h)) : s.y + s.h;
-    const padY = Math.max(0, Math.min(160, Math.round(((firstY - s.y) + (s.y + s.h - lastY)) / 2) || pad.t || 0));
+    const clampPad = (v: number) => Math.max(0, Math.min(200, Math.round(v)));
+    const padTop = clampPad((geo.length ? firstY - s.y : pad.t || 0) + gapTop[si]);
+    const padBottom = clampPad((geo.length ? s.y + s.h - lastY : pad.b || 0) + gapBot[si]);
     // A section with no paint of its own shows the source page's background (dark sites).
     const st = s.style?.bg || s.style?.bgImage || s.style?.gradient || white(c.pageBg) ? s.style : { ...s.style, bg: c.pageBg };
     const layers = viewLayers({ k: "section", key: s.key }, c);
     const section = buildSection(children, {
       ...(Object.keys(layers).length ? { responsive: layers } : {}),
       style: bgStyle(st, white(c.pageBg) ? undefined : c.pageBg),
-      padY,
+      padTop,
+      padBottom,
       rowGap: content?.k === "group" && content.dir === "col" ? Math.min(content.gap ?? 16, 160) : undefined,
       autoRows: true,
     });
