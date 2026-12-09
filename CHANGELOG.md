@@ -5,6 +5,18 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.5] - 2026-12-09
+
+### Fixed
+- `clone_page` now holds an endlessly looping CSS slide or marquee at the moment its motion crosses its centered position (accounting for the animation's own delay) before measuring the page, instead of capturing it mid-run shifted sideways and spilling past the page edge.
+- `clone_page` now reads the source page's `:hover` CSS rules (text color, background, border color, scale, lift) and replicates them as native hover events (`change_text_color`, `change_background`, `change_border_color`, `scale`, `transform_y`) on cloned `text`, `button`, and `image` nodes, honoring selector specificity (including Tailwind's escaped utility classes like `.hover\:bg-x`) and skipping rules that match more than 1,000 elements or target container nodes, which would otherwise create a new stacking context and bury dropdowns.
+- `clone_page` now keeps a link's inline color and underline when it wraps an entire line of text, so hover styling on the surrounding element still reaches it, and gives a link in the middle of a sentence its own inline color and underline instead of letting the whole sentence's hover state apply to it.
+- `clone_page` now measures each text face's letter shape (character width at regular and bold weight, x-height) and, when the source page's own font isn't one the storefront renderer can load, assigns the closest-matching Google Font instead of always falling back to the site's theme font.
+- `clone_page`'s slide and carousel detection now compares each child against its own measured box rather than its text content, so a marquee or ticker correctly keeps the box holding its moving strip as the single visible slide.
+- `clone_page` now keeps three or more header-style pieces separated by wide gaps (e.g. logo, menu, icons) each at its own measured share of the row's width instead of collapsing them all to content-sized columns.
+- `clone_page` now turns a row of cards that lines up past its right edge on tablet or phone into a single horizontally scrollable line, with each card kept at its measured size, instead of stacking the cards one per line.
+- `clone_page` now sizes a row collapsed to a single column at a breakpoint as an `fr` track instead of `max-content`, so a carousel or a percentage-wide box no longer grows to its full content width and pushes the page sideways; a hug row whose single remaining column is text still keeps the content-sized track so the text doesn't stretch to the row's full width.
+
 ## [2.17.4] - 2026-12-09
 
 ### Fixed

@@ -5,6 +5,18 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.5] - 2026-12-09
+
+### Fixed
+- `clone_page` nay giữ một marquee hoặc hiệu ứng trượt CSS chạy vô hạn tại đúng thời điểm chuyển động của nó đi qua điểm chính giữa (có tính cả delay riêng của animation) trước khi đo trang, thay vì chụp nó giữa lúc đang chạy bị lệch ngang và tràn ra ngoài mép trang.
+- `clone_page` nay đọc các rule CSS `:hover` của trang gốc (màu chữ, nền, màu viền, scale, nhấc lên) và tái tạo lại bằng các sự kiện hover gốc của builder (`change_text_color`, `change_background`, `change_border_color`, `scale`, `transform_y`) trên các phần tử `text`, `button`, `image` được clone, tôn trọng độ ưu tiên của selector (bao gồm cả class Tailwind escape như `.hover\:bg-x`) và bỏ qua các rule khớp hơn 1.000 phần tử hoặc áp cho container — những rule như vậy sẽ tạo stacking context mới và chôn mất dropdown.
+- `clone_page` nay giữ màu và gạch chân gốc (inline) của một link khi nó phủ cả một dòng chữ, để hiệu ứng hover trên phần tử bao quanh vẫn chạm tới được, và gán màu/gạch chân inline riêng cho một link nằm giữa câu thay vì để trạng thái hover của cả câu áp lên nó.
+- `clone_page` nay đo hình dạng chữ của từng font trên trang (độ rộng ký tự ở trọng số thường và đậm, x-height), và khi font của trang gốc không phải font mà trình render của storefront nạp được, sẽ gán font Google Fonts gần giống nhất thay vì luôn dùng font theme của site.
+- Việc nhận diện slide và carousel của `clone_page` nay so khớp theo hộp đo được của từng phần tử con thay vì theo nội dung chữ, nên một marquee hoặc thanh chữ chạy (ticker) giờ giữ đúng hộp chứa dải đang di chuyển làm slide hiển thị duy nhất.
+- `clone_page` nay giữ từ ba phần tử kiểu header trở lên, cách nhau bởi khoảng trống rộng (ví dụ logo, menu, icon), mỗi phần tử ở đúng tỉ lệ đo được của nó trên chiều rộng hàng, thay vì gộp hết thành các cột co theo nội dung.
+- `clone_page` nay biến một hàng thẻ bị xếp tràn qua mép phải trên tablet hoặc điện thoại thành một dòng cuộn ngang duy nhất, mỗi thẻ giữ đúng kích thước đã đo, thay vì xếp các thẻ thành nhiều dòng, mỗi dòng một thẻ.
+- `clone_page` nay đặt hàng chỉ còn một cột ở một breakpoint thành cột `fr` thay vì `max-content`, nên carousel hoặc một hộp rộng theo phần trăm không còn giãn to theo toàn bộ nội dung khiến trang bị đẩy ngang; riêng hàng hug mà cột còn lại duy nhất là chữ vẫn giữ cột co theo nội dung để chữ không bị kéo giãn hết chiều rộng hàng.
+
 ## [2.17.4] - 2026-12-09
 
 ### Fixed
