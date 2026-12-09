@@ -260,3 +260,28 @@ test("clone capture: section chính là slider 1 slide/khung (slide lệch 5px v
     await page.close();
   }
 });
+
+test("clone capture: thanh chữ chạy (chữ hẹp hơn slide) giữ 1 slide và nằm cùng hàng hotline; đo hình dạng font của trang", { skip: !browser && "no local Chrome" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    const slide = (t) => `<div style="flex:0 0 420px;text-align:center"><span>${t}</span></div>`;
+    await page.setContent(`<!doctype html><body style="margin:0;font:14px Arial">
+<div style="position:relative;height:44px;background:#000;color:#fff;display:flex;justify-content:space-between;align-items:center;padding:0 53px">
+  <div style="display:flex;gap:20px"><span>Hotline: 0966158666</span><span>Liên hệ hợp tác</span></div>
+  <div style="position:absolute;left:510px;top:13px;width:420px;overflow:hidden"><div style="display:flex;transform:translateX(-420px)">${slide("HÀNG MỚI VỀ")}${slide("NHẬP MÃ GIẢM 50K")}${slide("FREESHIP")}</div></div>
+  <div style="display:flex;gap:24px"><span>Hệ thống cửa hàng</span><span>Kiểm tra đơn hàng</span></div>
+</div><p style="height:400px">Nội dung</p></body>`);
+    const snap = await capturePage(page);
+    const text = JSON.stringify(snap.sections[0]);
+    assert.ok(/NHẬP MÃ/.test(text) && !/HÀNG MỚI VỀ|FREESHIP/.test(text), "only the shown slide");
+    // the ticker sits in the same row as the hotline and the links, not a line of its own
+    const bar = snap.sections[0].content.content || snap.sections[0].content;
+    assert.equal(bar.dir, "row");
+    assert.equal(bar.kids.length, 3);
+    // Arial measured: Arimo is its metric twin
+    const [w, , xh] = snap.fontMetrics.Arial;
+    assert.ok(Math.abs(w - 0.475) < 0.02 && xh > 0.4, JSON.stringify(snap.fontMetrics));
+  } finally {
+    await page.close();
+  }
+});

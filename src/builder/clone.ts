@@ -10,7 +10,7 @@
 //    column widths from the measured boxes (collapses on tablet/mobile), a column → stack.
 //    Nothing becomes custom code; what can't be mapped is counted in `notes`.
 import { buildSection, walk } from "./page.js";
-import { RENDER_GOOGLE_FONTS } from "./google-fonts.js";
+import { RENDER_GOOGLE_FONTS, closestGoogleFont } from "./google-fonts.js";
 import { PRICE } from "./native-first.js";
 
 // Browser globals for captureInPage (the project compiles without the DOM lib).
@@ -75,6 +75,18 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     await sleep(300);
   }
   document.querySelectorAll("details").forEach((d: any) => (d.open = true));
+  // A marquee (an endless CSS slide of a strip) caught mid-run sits shifted and spills past the
+  // page: hold each endless moving animation at its start, where its first item is in view.
+  // (Entrance animations run once and end visible: left alone.)
+  if (opts.scroll !== false && (document as any).getAnimations) {
+    for (const a of (document as any).getAnimations()) {
+      const fx = a.effect;
+      if (fx?.getTiming?.().iterations !== Infinity || !(fx.getKeyframes?.() || []).some((f: any) => /translate/.test(f.transform || f.translate || ""))) continue;
+      a.pause();
+      a.currentTime = 0;
+    }
+    await sleep(50);
+  }
 
   const box = (el: any) => {
     const r = el.getBoundingClientRect();
@@ -100,6 +112,7 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     const m = /url\((["']?)(.*?)\1\)/.exec(s.backgroundImage || "");
     return m && m[2] ? abs(m[2]) : undefined;
   };
+  const fams: Record<string, number> = {};
   const textStyle = (s: any) => {
     const o: any = { fontSize: px(s.fontSize), fontWeight: s.fontWeight, color: s.color, textAlign: s.textAlign };
     if (s.lineHeight !== "normal") o.lineHeight = +(parseFloat(s.lineHeight) / parseFloat(s.fontSize)).toFixed(2);
@@ -110,6 +123,7 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     if (/text/.test(s.webkitBackgroundClip || s.backgroundClip || "") && /gradient/.test(s.backgroundImage)) o.textGradient = s.backgroundImage;
     if (s.textDecorationLine && s.textDecorationLine !== "none") o.textDecoration = s.textDecorationLine; // a struck old price
     o.fontFamily = s.fontFamily.split(",")[0].replace(/["']/g, "").trim();
+    fams[o.fontFamily] = (fams[o.fontFamily] || 0) + 1;
     return o;
   };
   const boxStyle = (s: any) => {
@@ -138,24 +152,87 @@ export async function captureInPage(opts: any = {}): Promise<any> {
   };
   // A slider: some children sit wholly outside the box that clips them. One slide per view →
   // keep the slide on screen; several per view → keep them all, `slider` per row as shown.
+  // What changes on :hover (the target's own rule: `a:hover`, `.btn:hover`): colour, background,
+  // border colour, scale, lift. Variables resolved on the element, colours normalised.
+  const hovers = new Map<any, any>();
+  {
+    const cx0 = document.createElement("canvas").getContext("2d");
+    const color = (v: string, el: any) => {
+      const r = v.replace(/var\((--[\w-]+)(?:,\s*([^)]+))?\)/g, (_, n, f) => cs(el).getPropertyValue(n).trim() || f || "");
+      if (!cx0 || !r || /inherit|initial|unset|currentcolor|transparent/i.test(r)) return undefined;
+      cx0.fillStyle = "#010203";
+      cx0.fillStyle = r;
+      return cx0.fillStyle === "#010203" && !/^#010203$/i.test(r) ? undefined : String(cx0.fillStyle);
+    };
+    let budget = 3000;
+    const take = (rule: any) => {
+      for (const sel of String(rule.selectorText || "").split(",")) {
+        if (!/:hover\s*$/.test(sel) || budget <= 0) continue;
+        let els: any[] = [];
+        try {
+          els = arr(document.querySelectorAll(sel.replace(/:hover\s*$/, "") || "*")).slice(0, 300);
+        } catch {
+          continue;
+        }
+        budget -= els.length;
+        const st = rule.style;
+        for (const el of els) {
+          const h: any = { ...(hovers.get(el) || {}) };
+          const c = st.color && color(st.color, el);
+          if (c && c !== color(cs(el).color, el)) h.color = c;
+          const bg = (st.backgroundColor || (/^(#|rgb|hsl|var)/.test(st.background || "") ? st.background : "")) && color(st.backgroundColor || st.background, el);
+          if (bg && bg !== color(cs(el).backgroundColor, el)) h.bg = bg;
+          const bc = st.borderColor && color(st.borderColor.split(" ")[0], el);
+          if (bc) h.border = bc;
+          const sc = /scale\(([\d.]+)/.exec(st.transform || "") || /^([\d.]+)$/.exec(st.scale || "");
+          if (sc && +sc[1] !== 1) h.scale = +sc[1];
+          const ty = /translateY\((-?[\d.]+)px\)/.exec(st.transform || "");
+          if (ty && +ty[1]) h.y = +ty[1];
+          if (Object.keys(h).length) hovers.set(el, h);
+        }
+      }
+    };
+    const walk = (rules: any) => {
+      for (const r of arr(rules || [])) {
+        if (r.selectorText) take(r);
+        else if (r.cssRules && (!r.media || window.matchMedia(r.media.mediaText || "all").matches)) walk(r.cssRules);
+      }
+    };
+    for (const sh of arr(document.styleSheets)) {
+      try {
+        walk((sh as any).cssRules);
+      } catch {} // a cross-origin sheet without CORS can't be read
+    }
+  }
+  /** The element box a captured child came from: a text node shrinks to its words, the slide holding it doesn't. */
+  const slot = new WeakMap<any, { x: number; w: number }>();
   const slides = (el: any, kids: any[]): { kids: any[]; slider: number; clip: { x: number; w: number } } => {
     let slider = 0;
     const clip = clipOf(el);
+    const at = (k: any) => {
+      const b = slot.get(k);
+      return b && b.w > 0 ? b : k; // (display: contents has no box)
+    };
     // "Outside" by its middle: a slide parked a few px into the view (a 5px gutter) still counts.
     // (Only slide-sized children: an Owl/Slick track N slides wide straddles the view, it is not a slide.)
-    const out = (k: any) => k.x >= clip.x + clip.w - 2 || k.x + k.w <= clip.x + 2 || (k.w <= clip.w * 1.05 && (k.x + k.w / 2 >= clip.x + clip.w || k.x + k.w / 2 <= clip.x));
+    const out = (n: any) => {
+      const k = at(n);
+      return k.x >= clip.x + clip.w - 2 || k.x + k.w <= clip.x + 2 || (k.w <= clip.w * 1.05 && (k.x + k.w / 2 >= clip.x + clip.w || k.x + k.w / 2 <= clip.x));
+    };
     // (A lone off-screen piece unlike any on-screen one is a decoration hanging off the edge, not a slide.)
     const outs = kids.filter(out);
-    if (outs.length >= 2 || (outs.length === 1 && kids.some((o) => !out(o) && Math.abs(o.w - outs[0].w) <= Math.max(8, outs[0].w * 0.1)))) {
-      const on = kids.filter((k) => k.x + k.w / 2 > clip.x && k.x + k.w / 2 < clip.x + clip.w);
-      if (on.length === 1 && on[0].w >= clip.w * 0.8) {
+    if (outs.length >= 2 || (outs.length === 1 && kids.some((o) => !out(o) && Math.abs(at(o).w - at(outs[0]).w) <= Math.max(8, at(outs[0]).w * 0.1)))) {
+      // (Where its content sits: a strip track's own box runs far past the view.)
+      const mid = (n: any) => n.x + n.w / 2;
+      const on = kids.filter((n) => mid(n) > clip.x && mid(n) < clip.x + clip.w);
+      if (on.length === 1 && at(on[0]).w >= clip.w * 0.8) {
         for (const k of kids) if (k !== on[0]) (offText += textOf(k), skip("off-screen slide of a one-per-view carousel / marquee (the shown one is kept)"));
         kids = on;
       } else if (on.length) {
         slider = on.length;
         // A looping slider parks slides before the view: they go after the last one, so the grid
         // starts with the cards the visitor saw first.
-        const before = kids.filter((k) => k.x + k.w / 2 <= clip.x);
+        const before = kids.filter((n) => mid(n) <= clip.x);
         const ks = [...kids].sort((a, b) => a.x - b.x);
         const gap = ks.length > 1 ? Math.max(0, ks[1].x - ks[0].x - ks[0].w) : 0;
         const dx = Math.max(...kids.map((k) => k.x + k.w)) + gap - Math.min(...kids.map((k) => k.x));
@@ -192,7 +269,13 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       if (t === "I" || t === "EM") return `<i>${inner}</i>`;
       if (t === "U") return `<u>${inner}</u>`;
       if (t === "S" || t === "DEL" || t === "STRIKE") return `<s>${inner}</s>`;
-      if (t === "A" && e.getAttribute("href")) return `<a href="${abs(e.getAttribute("href")!).replace(/"/g, "&quot;")}">${inner}</a>`;
+      // A link keeps the colour (and underline or not) it shows: the store's text styles every link
+      // blue + underlined with !important (.ql-editor a), which only an inline !important beats.
+      if (t === "A" && e.getAttribute("href")) {
+        const ls = cs(e);
+        const look = `color: ${ls.color} !important; text-decoration: ${/underline/.test(ls.textDecorationLine) ? "underline" : "none"} !important`;
+        return `<a href="${abs(e.getAttribute("href")!).replace(/"/g, "&quot;")}" style="${look}">${inner}</a>`;
+      }
       return inner;
     };
     return arr(el.childNodes).map(walk).join("").replace(/\s+/g, " ").trim();
@@ -328,6 +411,9 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       const k = keyOf(el);
       if (!n.key) n.key = k;
       if (n.key === k) tags[k] = el.tagName;
+      // (A text set in one link: the link's hover is the text's.)
+      const hv = hovers.get(el) || (n.k === "text" && el.children.length === 1 ? hovers.get(el.children[0]) : undefined);
+      if (hv && !n.hover) n.hover = hv;
     }
     return n;
   };
@@ -447,7 +533,7 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     let kids: any[] = [];
     for (const c of arr(el.children)) {
       const n = node(c);
-      if (n) kids.push(n);
+      if (n) (kids.push(n), slot.set(n, box(c)));
     }
     const sl = slides(el, kids);
     kids = sl.kids;
@@ -530,7 +616,7 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     if (self) kids.push(node(b));
     else for (const c of arr(b.children)) {
       const n = node(c);
-      if (n) kids.push(n);
+      if (n) (kids.push(n), slot.set(n, box(c)));
     }
     // The site header is a short band at the top: a <header> inside a product block lower down
     // (title/price/variants) is content.
@@ -591,7 +677,22 @@ export async function captureInPage(opts: any = {}): Promise<any> {
   };
   sections.forEach(walkKeys);
   for (const s of sections) if (s.key && tags[s.key] === undefined) probe.nodes[s.key] = s.tag;
-  return { url: location.href, title: document.title, viewport: { w: W, h: window.innerHeight }, pageBg, sections, skipped, textTotal, offscreenText: offText, probe };
+  // Each text face's shape (FONT_METRICS units: width per char at 400 and 700, x-height), so a
+  // face the storefront can't load maps to the closest Google Font. A face the page never got
+  // (two fallbacks measure differently) is left out.
+  const fontMetrics: Record<string, number[]> = {};
+  const S = "The quick brown fox jumps over the lazy dog 0123456789";
+  const cx = document.createElement("canvas").getContext("2d");
+  for (const f of Object.keys(fams).sort((a, b) => fams[b] - fams[a]).slice(0, 8)) {
+    if (!cx || !f) break;
+    await Promise.all([400, 700].map((wt) => document.fonts.load(`${wt} 100px "${f}"`).catch(() => null)));
+    const m = (wt: number, fb: string) => ((cx.font = `${wt} 100px "${f}", ${fb}`), cx.measureText(S).width);
+    if (Math.abs(m(400, "monospace") - m(400, "serif")) > 1) continue;
+    cx.font = `400 100px "${f}", serif`;
+    const xh = cx.measureText("x").actualBoundingBoxAscent;
+    fontMetrics[f] = [m(400, "serif") / S.length, m(700, "serif") / S.length, xh].map((v) => +(v / 100).toFixed(3));
+  }
+  return { url: location.href, title: document.title, viewport: { w: W, h: window.innerHeight }, pageBg, sections, skipped, textTotal, offscreenText: offText, probe, fontMetrics };
 }
 
 /** The capture as a script an agent can run in any browser tool (evaluate_script / javascript). */
@@ -735,6 +836,8 @@ interface Ctx {
   notes: Record<string, number>;
   text: number;
   fonts: Record<string, number>;
+  /** Source face → the Google Font standing in for it (one the storefront can't load). */
+  fontMap?: Record<string, string>;
   images: string[];
   W: number;
   /** Speccing a section child that runs edge to edge (not inside the centred content column). */
@@ -824,7 +927,9 @@ const fontStyle = (c: Ctx, st: any = {}) => {
   if (st.fontFamily) c.fonts[st.fontFamily] = (c.fonts[st.fontFamily] || 0) + 1;
   // The source's own face when the storefront can load it (a Google Font it knows by name):
   // otherwise text set in the site font runs wider or narrower and breaks one-line labels.
-  if (st.fontFamily && RENDER_GOOGLE_FONTS.has(st.fontFamily)) o.fontFamily = st.fontFamily;
+  // A face it can't load: the Google Font measured closest to it (fontMap).
+  const ff = st.fontFamily && (RENDER_GOOGLE_FONTS.has(st.fontFamily) ? st.fontFamily : c.fontMap?.[st.fontFamily]);
+  if (ff) o.fontFamily = ff;
   return o;
 };
 
@@ -1401,12 +1506,30 @@ export function tuck(n: any): any {
   return kids.length === n.kids.length && kids.every((k, i) => k === n.kids[i]) ? n : { ...n, kids };
 }
 
+/** The source's :hover look as the builder's native hover events (one per property). */
+function hoverEvents(h: any): any[] {
+  if (!h) return [];
+  const ev = (action: string, v: any) => ({ eventName: "hover", action, ...v, duration: 0.2 });
+  return [
+    ...(h.color ? [ev("change_text_color", { change_text_color: h.color })] : []),
+    ...(h.bg ? [ev("change_background", { change_background: h.bg })] : []),
+    ...(h.border ? [ev("change_border_color", { change_border_color: h.border })] : []),
+    ...(h.scale && h.scale > 0.5 && h.scale < 2 ? [ev("scale", { scale_value: h.scale })] : []),
+    ...(h.y && Math.abs(h.y) <= 40 ? [ev("transform_y", { transform_y: h.y })] : []),
+  ];
+}
 function spec(n: any, c: Ctx, area?: Area): any {
   if (!n) return null;
-  const sp = withView(specOf(n, c, area), n, c);
+  let sp = withView(specOf(n, c, area), n, c);
   // A linked card / picture opens its target like the source (text and buttons carry their own).
   const events = (sp?.type === "container" || sp?.type === "image") && !sp.opts?.events && link(n.href);
-  return events ? { ...sp, opts: { ...sp.opts, events, style: { ...(sp.opts?.style || {}), cursor: "pointer" } } } : sp;
+  if (events) sp = { ...sp, opts: { ...sp.opts, events, style: { ...(sp.opts?.style || {}), cursor: "pointer" } } };
+  const hv = sp && ["text", "button", "container", "image"].includes(sp.type) ? hoverEvents(n.hover) : [];
+  if (hv.length) {
+    sp = { ...sp, opts: { ...sp.opts, events: [...(sp.opts?.events || []), ...hv] } };
+    c.notes["hover effects → native hover events (text colour, background, border, scale, lift)"] = (c.notes["hover effects → native hover events (text colour, background, border, scale, lift)"] || 0) + 1;
+  }
+  return sp;
 }
 function specOf(n: any, c: Ctx, area?: Area): any {
   if (!n) return null;
@@ -1550,7 +1673,12 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       // Merged into the inner block's own layers (its gaps, hidden-on-phone, font sizes), not over them.
       const layers = inside?.opts?.responsive || {};
       const per = sides?.per ? { responsive: { ...layers, ...Object.fromEntries(Object.entries(sides.per).map(([bp, [l, r]]) => [bp, { ...(layers[bp] || {}), style: { ...(layers[bp]?.style || {}), padding: `${pad.t}px ${r}px ${pad.b}px ${l}px` } }])) } } : {};
-      if (inside.type === "container" && !inside.opts?.style?.background) return { ...inside, opts: { ...(inside.opts || {}), ...own, ...per, style: { ...(inside.opts?.style || {}), ...style } } };
+      if (inside.type === "container" && !inside.opts?.style?.background) {
+        // The inner row's own inset (logo 48px in from a full-width bar) adds to this box's padding.
+        const a = (String(style.padding || "0px 0px 0px 0px").match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+        const padding = inside.inset && a.length === 4 ? `${a[0]}px ${a[1] + inside.inset.r}px ${a[2]}px ${a[3] + inside.inset.l}px` : style.padding;
+        return { ...inside, opts: { ...(inside.opts || {}), ...own, ...per, style: { ...(inside.opts?.style || {}), ...style, ...(padding ? { padding } : {}) } } };
+      }
       return { type: "container", autoRows: true, opts: { style, ...own, ...per }, children: [inside] };
     }
     case "list":
@@ -1646,7 +1774,11 @@ function specOf(n: any, c: Ctx, area?: Area): any {
           const { relWidth, ...cfg } = sp.opts?.config || {};
           sp.opts = { ...(sp.opts || {}), config: { ...cfg, widthUnit: sp.opts?.config?.widthUnit === "px" ? "px" : "auto" } };
         }
-        if (!cluster && colWidths.every((w) => w.unit === "max-c")) {
+        // Three or more pieces spread apart by equal wide gaps (space-between: logo · menu · icons):
+        // every column keeps its measured share as fr, so each piece lands where the source has it.
+        const spread = !cluster && keep.length >= 3 && gs.length >= 2 && Math.min(...gs) > 48 && colWidths.every((w) => w.unit === "max-c") && keep.every(([, a, k]) => a && !k.mobileOnly);
+        if (spread) keep.forEach(([, a], i) => (colWidths[i] = { unit: "fr", value: Math.max(1, Math.round(a!.w)) }));
+        else if (!cluster && colWidths.every((w) => w.unit === "max-c")) {
           let at = 0;
           let widest = -1;
           for (let i = 0; i < keep.length - 1; i++) {
@@ -1655,9 +1787,16 @@ function specOf(n: any, c: Ctx, area?: Area): any {
           }
           colWidths[at] = { unit: "fr", value: 1 };
         }
-        // In a content-sized column a text must size to its words (the factory default is 230px).
+        // In a content-sized column a piece sizes to its content: a text to its words (the factory
+        // default is 230px), a group without its % share (a % of a max-content track shrinks the
+        // box below its content, which then spills out of the row).
         keep.forEach(([k], i) => {
-          if ((cluster || colWidths[i].unit === "max-c") && k.type === "text") k.opts = { ...k.opts, config: { ...(k.opts.config || {}), widthUnit: "auto" } };
+          if (!(cluster || spread || colWidths[i].unit === "max-c")) return;
+          if (k.type === "text") k.opts = { ...k.opts, config: { ...(k.opts.config || {}), widthUnit: "auto" } };
+          else if (k.opts?.config?.widthUnit === "%") {
+            const { relWidth, ...cfg } = k.opts.config;
+            k.opts = { ...k.opts, config: { ...cfg, widthUnit: "auto" } };
+          }
         });
         const n2 = keep.length;
         if (n.slider && n.slider < n2) return carousel(n, c, keep.map(([k]) => k), ks, gap);
@@ -1699,6 +1838,16 @@ function specOf(n: any, c: Ctx, area?: Area): any {
             if (!cluster) o.responsive = Object.fromEntries(Object.entries(centre).map(([bp, l]) => [bp, { ...(o.responsive?.[bp] || {}), config: { ...(o.responsive?.[bp]?.config || {}), ...l.config } }]));
           }
         }
+        // Cards the source lines up past the row's right edge on tablet/phone (a swipe row there):
+        // one sideways-scrolling line at those widths, each card at its measured size, instead of
+        // one card per line (four cards stacked a phone screen tall each).
+        const swipe = tiles || n.slider ? [] : (["bp3", "bp4"] as const).filter((bp) => swipeAt(n, c, bp));
+        for (const bp of swipe) {
+          measured[bp] = n2;
+          for (const [sp, , k] of keep) swipeCard(sp, k, c, bp);
+        }
+        if (swipe.length) note(c, "CSS fallback (specials.custom_css): cards that swipe sideways on tablet/phone — no native container setting scrolls a row");
+        const scrollCss = scroll || swipe.includes("bp3") ? SCROLL_X : swipe.length ? SCROLL_X_PHONE : undefined;
         // Unmeasured small pieces stay one row only as far as they fit the screen, then wrap
         // (a strip of certificate logos would push a phone page sideways).
         const fit = (bp: string) => {
@@ -1724,10 +1873,10 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         // (Only edge to edge: in the centred content column the column's margin already is that inset.)
         const insetPad = c.bleed && !rowShare && inL > 4 && inR > 4 && Math.max(inL, inR) <= n.w * 0.2 ? { l: inL, r: inR } : undefined;
         return {
-          type: "container", layout: "row", columnGap: gap, colWidths, ...(cluster ? { hug: true } : {}), ...(lead ? { lead: true } : {}), ...(collapse ? { collapse } : {}),
+          type: "container", layout: "row", ...(insetPad ? { inset: insetPad } : {}), columnGap: gap, colWidths, ...(cluster ? { hug: true } : {}), ...(lead ? { lead: true } : {}), ...(collapse ? { collapse } : {}),
           ...(rowH > 0 && rowH <= ROW_MIN_MAX ? { rowMin: rowH, rowMinBp: rowMinAt(n, c, rowH) } : {}),
           children: keep.map(([k]) => k), opts: {
-            align: alignIn(span, area), config: rowShare, ...(scroll ? { specials: { custom_css: SCROLL_X } } : {}),
+            align: alignIn(span, area), config: rowShare, ...(scrollCss ? { specials: { custom_css: scrollCss } } : {}),
             ...(insetPad ? { style: { padding: `0px ${insetPad.r}px 0px ${insetPad.l}px` } } : {}),
             ...(responsive || insetPad ? { responsive: insetPad ? Object.fromEntries(["bp3", "bp4"].map((b) => [b, { ...(responsive?.[b] || {}), style: { padding: `0px ${Math.min(16, insetPad.r)}px 0px ${Math.min(16, insetPad.l)}px` } }])) : responsive } : {}),
           },
@@ -1768,6 +1917,42 @@ function specOf(n: any, c: Ctx, area?: Area): any {
  *  same number of cards shows on desktop, tablet and phone. */
 /** Tablet/phone (the builder's bp3/bp4, ≤992px): the row scrolls sideways instead of widening the page. */
 const SCROLL_X = "@media (max-width: 992px) {\noverflow-x: auto;\nscrollbar-width: none;\n}";
+const SCROLL_X_PHONE = "@media (max-width: 640px) {\noverflow-x: auto;\nscrollbar-width: none;\n}";
+
+/** At bp the row's children (measured there) sit on one line and some start past its right edge. */
+function swipeAt(n: any, c: Ctx, bp: string): boolean {
+  const vw = c.view?.[bp] || {};
+  const row = n.key && vw?.[n.key];
+  if (!Array.isArray(row)) return false;
+  const kids = Object.entries(vw).filter(([k, v]) => Array.isArray(v) && k.slice(0, k.lastIndexOf("/")) === n.key).map(([, v]) => v as number[]);
+  if (kids.length < 2) return false;
+  const top = Math.min(...kids.map((v) => v[1]));
+  return kids.every((v) => Math.abs(v[1] - top) <= 4) && kids.some((v) => v[0] >= row[0] + row[2] - 2);
+}
+/** A swiped card at bp: its measured width (px), and its fixed heights scaled to its measured height. */
+function swipeCard(sp: any, k: any, c: Ctx, bp: string) {
+  const vw = c.view?.[bp] || {};
+  const v = parts(k).map((p) => p.key && vw[p.key]).find(Array.isArray) as number[] | undefined;
+  if (!v || !(v[2] > 0)) return;
+  const at = (o: any, l: any) => {
+    const r = ((o.responsive ??= {})[bp] ??= {});
+    if (l.style) r.style = { ...(r.style || {}), ...l.style };
+    if (l.config) r.config = { ...(r.config || {}), ...l.config };
+  };
+  sp.opts ??= {};
+  // (Pinned to the left edge: a left+right stretch ignores the width.)
+  at(sp.opts, { style: { width: v[2] }, config: { widthUnit: "px", relWidth: undefined, constraintX: ["left"] } });
+  // The card's own measured height when it has a key; a group of stacked cards shares the tallest's.
+  const f = (k.key && Array.isArray(vw[k.key]) ? vw[k.key][3] : v[3]) / Math.max(1, k.h);
+  const walk = (s: any) => {
+    if (!s) return;
+    // (Pictures only: a caption pill keeps the height its words need.)
+    const pic = s.type === "image" || /url\(/.test(String(s.opts?.style?.background || s.opts?.style?.backgroundImage || ""));
+    if (pic && typeof s.opts?.style?.height === "number") at(s.opts, { style: { height: Math.round(s.opts.style.height * f) } });
+    (s.children || []).forEach(walk);
+  };
+  walk(sp);
+}
 
 function carousel(n: any, c: Ctx, children: any[], ks: any[], gap: number) {
   const ws = ks.map((k: any) => k.w).sort((a: number, b: number) => a - b);
@@ -1881,6 +2066,14 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
   const per = (f: string) => (Object.keys(pr).length ? Object.fromEntries(Object.entries(pr).map(([bp, r]) => [bp, r?.[f] || {}])) : undefined);
   const insets = snap?.insets || per("insets");
   const c: Ctx = { pageBg: snap?.pageBg, columns: snap?.columns || per("columns"), slides: snap?.slides || per("slides"), view: per("view"), notes: {}, text: 0, fonts: {}, images: [], W: snap?.viewport?.w || 1440 };
+  c.fontMap = {};
+  for (const [f, m] of Object.entries(snap?.fontMetrics || {})) {
+    const g = RENDER_GOOGLE_FONTS.has(f) ? undefined : closestGoogleFont(m as number[]);
+    if (g) {
+      c.fontMap[f] = g;
+      c.notes[`font "${f}" isn't a Google Font the store loads → "${g}", the closest in letter width and height`] = 1;
+    }
+  }
   let host = "", page = "";
   try { ({ host, pathname: page } = snap?.url ? new URL(snap.url) : { host: "", pathname: "" }); host = host.replace(/^www\./, ""); } catch {}
   let moved = 0;
@@ -1976,7 +2169,7 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
   const base = (snap?.textTotal || 0) - (snap?.offscreenText || 0);
   const coverage = base > 0 ? Math.min(100, Math.round((c.text / base) * 100)) : undefined;
   if (snap?.offscreenText) c.notes[`left-out slides held ${snap.offscreenText} characters of text (not counted in text_coverage_pct)`] = 1;
-  const fonts = Object.entries(c.fonts).sort((a, b) => b[1] - a[1]).map(([f]) => f).slice(0, 4);
+  const fonts = [...new Set(Object.entries(c.fonts).sort((a, b) => b[1] - a[1]).map(([f]) => c.fontMap?.[f] || f))].slice(0, 4);
   return {
     source: { sections },
     roles,

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { snapshotToSource, CLONE_SCRIPT } from "../dist/builder/clone.js";
+import { closestGoogleFont } from "../dist/builder/google-fonts.js";
 import { validatePage, walk } from "../dist/builder/page.js";
 import { PRICE } from "../dist/builder/native-first.js";
 import { createServer } from "../dist/server.js";
@@ -691,4 +692,48 @@ test("clone: tràn viền, khoảng cách giữa section, thẻ bo góc thụt l
   const bento = tuck({ k: "group", dir: "col", x: 0, y: 0, w: 1224, h: 560, kids: [{ k: "group", dir: "row", x: 0, y: 0, w: 1224, h: 560, kids: [t(0, 0, 560, "a"), t(412, 0, 274, "b"), t(824, 0, 560, "d")] }, t(412, 286, 274, "c")] });
   assert.equal(bento.kids.length, 1);
   assert.deepEqual(bento.kids[0].kids[1].kids.map((k) => k.key), ["b", "c"]);
+});
+
+test("clone: font không phải Google → font Google gần nhất; menu space-between giữ chỗ; lề hàng cộng vào padding thanh; thẻ vuốt ngang trên điện thoại", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  // Coolmate's Pangea / Criteria CF measured in Chrome
+  assert.equal(closestGoogleFont([0.448, 0.466, 0.505]), "Barlow");
+  assert.equal(closestGoogleFont([0.542, 0.552, 0.52]), "Montserrat");
+  assert.equal(closestGoogleFont([0.7, 0.7, 0.7]), undefined);
+  const icon = (x, key) => ({ k: "image", key, x, y: 73, w: 20, h: 20, src: `https://x.test/${key}.svg` });
+  const link = (x, w, t, key) => T(x, 73, w, 19, t, { key, style: { fontSize: 16, color: "rgb(0, 0, 0)", fontFamily: "pangea" } });
+  const card = (x, key) => ({ k: "box", key, x, y: 300, w: 437, h: 560, style: { bgImage: `https://x.test/${key}.jpg` }, content: T(x + 24, 800, 100, 40, key, { key: `${key}/0` }) });
+  const snap = {
+    viewport: { w: 1440 }, pageBg: "rgb(255, 255, 255)", fontMetrics: { pangea: [0.448, 0.466, 0.505] },
+    sections: [
+      // a full-width bar whose row starts 48px in: logo · menu · icons, equal 215px gaps
+      { k: "section", key: "0", x: 0, y: 44, w: 1440, h: 78, style: {}, content: { k: "box", key: "0/0", x: 0, y: 44, w: 1440, h: 78, style: { bg: "rgb(255, 255, 255)" }, pad: { t: 0, r: 5, b: 0, l: 5 },
+        content: { k: "group", dir: "row", key: "0/0/0", x: 5, y: 44, w: 1430, h: 77, kids: [
+          icon(53, "logo"),
+          { k: "group", dir: "row", key: "0/0/0/1", x: 368, y: 73, w: 636, h: 19, kids: [link(368, 67, "Giảm giá", "m0"), link(467, 36, "Nam", "m1"), link(534, 22, "Nữ", "m2"), link(941, 63, "Về Biti's", "m3")] },
+          { k: "group", dir: "row", key: "0/0/0/2", x: 1219, y: 65, w: 168, h: 36, kids: [icon(1227, "i0"), icon(1271, "i1"), icon(1315, "i2"), icon(1359, "i3")] },
+        ] } } },
+      // three cards the phone lines up past the row's edge (a swipe row there)
+      { k: "section", key: "1", x: 53, y: 300, w: 1334, h: 560, style: {}, content: { k: "group", dir: "row", key: "1/0", gap: 12, x: 53, y: 300, w: 1334, h: 560, kids: [card(53, "1/0/0"), card(502, "1/0/1"), card(950, "1/0/2")] } },
+    ],
+    probes: { bp4: { view: { "1/0": [16, 351, 374, 400, 14], "1/0/0": [16, 351, 329, 400, 14], "1/0/1": [353, 351, 329, 400, 14], "1/0/2": [690, 351, 329, 400, 14] } } },
+  };
+  const out = snapshotToSource(snap);
+  assert.ok(out.fonts.includes("Barlow"));
+  const src = finalizeForRender(out.source);
+  const [head, cards] = src.sections;
+  const bar = head.children[0];
+  // the row's 48px inset adds to the bar's own 5px padding
+  assert.equal(bar.bp1.style.padding, "0px 53px 0px 53px");
+  // space-between with equal wide gaps: every column keeps its measured share (fr), the menu its words
+  assert.deepEqual(bar.bp1.config.columns.map((c) => c.unit), ["fr", "fr", "fr"]);
+  const menu = bar.children[1];
+  assert.equal(menu.bp1.config.widthUnit, "auto");
+  assert.equal(menu.children[0].bp1.style.fontFamily, "Barlow");
+  // the phone swipes the cards sideways: one line, each card 329px, its picture scaled to 400px
+  const row = cards.children[0];
+  assert.match(row.specials.custom_css, /max-width: 640px[\s\S]*overflow-x: auto/);
+  assert.equal(row.bp4.config.columns.length, 3);
+  assert.equal(row.children[0].bp4.style.width, 329);
+  assert.equal(row.children[0].bp4.config.widthUnit, "px");
 });
