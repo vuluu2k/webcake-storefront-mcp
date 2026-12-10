@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.19.0] - 2026-12-10
+
+### Added
+- Thêm tool `review_clone`: đo trang gốc và bản clone đã dựng theo cùng một cách ở 1440 / 768 / 390 px (chữ tìm thấy, mép trái, bề rộng, kiểu chữ — cỡ/độ đậm/màu, thứ tự trên-xuống-dưới, chiều cao mỗi section của bản clone so với đoạn tương ứng của trang gốc, chiều cao trang), trả về điểm 0-100 theo từng breakpoint và điểm tổng, kèm danh sách việc cần sửa xếp theo mức độ nặng nhất trước, gắn `element_id` của bản clone để sửa trực tiếp bằng `update_page_element` / `update_page_elements`.
+
 ## [2.18.0] - 2026-12-10
 
 ### Added

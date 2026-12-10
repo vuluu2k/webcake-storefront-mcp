@@ -5,6 +5,11 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.19.0] - 2026-12-10
+
+### Added
+- New `review_clone` tool: measures the source page and a built clone the same way at 1440 / 768 / 390 px (text found, left edge, width, type — font size/weight/colour, top-to-bottom order, each clone section's height against the matching stretch of the source, page height), and returns a 0-100 score per width plus overall, with issues sorted worst-first and tagged with the clone's `element_id` so they can be fixed directly with `update_page_element` / `update_page_elements`.
+
 ## [2.18.0] - 2026-12-10
 
 ### Added
