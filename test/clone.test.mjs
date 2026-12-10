@@ -595,6 +595,25 @@ test("clone: cột xếp chồng ở desktop nhưng nằm một hàng ở tablet
   assert.deepEqual(row.children.map((k) => k.bp3.config.columnStart), [1, 2, 3]);
 });
 
+test("clone: hàng tab hẹp hơn hàng ở tablet (căn giữa dưới tiêu đề) giữ đúng bề rộng và chỗ đo được", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const tabs = ["Nam", "Nữ", "Trẻ em"];
+  const B = (x, t, i) => ({ k: "button", key: `0/1/${i}`, x, y: 80, w: 100, h: 36, text: t, html: t, style: { fontSize: 16, color: "rgb(0, 0, 0)", bg: "rgb(240, 240, 240)", radius: 18, padX: 16 } });
+  const snap = {
+    url: "https://example.com/", viewport: { w: 1440, h: 900 }, pageBg: "rgb(255, 255, 255)", textTotal: 30,
+    sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 140, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 },
+      content: { k: "group", dir: "col", gap: 20, x: 60, y: 0, w: 1320, h: 116, kids: [T(60, 0, 400, 60, "Sản phẩm nổi bật", { style: { fontSize: 40, color: "rgb(0, 0, 0)", textAlign: "start" } }),
+        { k: "group", dir: "row", key: "0/1", gap: 16, x: 60, y: 80, w: 1320, h: 36, kids: tabs.map((t, i) => B(552 + i * 116, t, i)) }] } }],
+    probes: { bp3: { width: 768, view: { "0/1": [16, 500, 736, 36, 14], ...Object.fromEntries(tabs.map((t, i) => [`0/1/${i}`, [218 + i * 116, 500, 100, 36, 16]])) } } },
+  };
+  const { source } = snapshotToSource(snap);
+  finalizeForRender(source);
+  const row = source.sections[0].children[1];
+  assert.equal(row.children.length, 3);
+  assert.deepEqual(row.bp3.config.constraintX, ["centerLeft"], "centred there, as measured");
+  assert.ok(row.bp3.config.relWidth > 40 && row.bp3.config.relWidth < 50, `as wide as the line there: ${row.bp3.config.relWidth}%`);
+});
+
 test("clone: lưới CSS gốc — ảnh + chữ chồng cùng ô, khoảng trống space-between thành cột fr, nhãn + mũi tên một dòng, hàng thẳng cột thành một lưới", async () => {
   const { finalizeForRender } = await import("../dist/builder/page.js");
   const pic = { k: "image", key: "0/1/0", x: 0, y: 100, w: 720, h: 448, src: "https://example.com/banner.jpg", fit: "cover" };

@@ -1996,19 +1996,29 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         // Where the source keeps every piece on one line at a narrower width, the pieces share it as
         // measured there (a heading beside "see all": the desktop's free space no longer goes to the link).
         const colWidthsBp: Record<string, any[]> = {};
-        if (!cluster && !tiles)
+        const spanBp: Record<string, any> = {};
+        if (!tiles)
           for (const bp of ["bp2", "bp3", "bp4"]) {
             if (swipe.includes(bp as any) || ((bp === "bp2" ? collapse?.bp2 ?? n2 : collapse?.[bp]) ?? 0) < n2) continue;
             // (The cell's own box only: a part inside it — an icon — is not the cell's width.)
             const vs = keep.map(([, , k]) => k && !k.mobileOnly && k.key && (c.view?.[bp]?.[k.key] as number[] | undefined));
             if (!vs.every((v) => v && v[2] > 0) || Math.max(...vs.map((v) => v![1])) >= Math.min(...vs.map((v) => v![1] + v![3]))) continue;
-            colWidthsBp[bp] = vs.map((v) => ({ unit: "fr", value: Math.max(1, Math.round(v![2])) }));
+            if (!cluster) colWidthsBp[bp] = vs.map((v) => ({ unit: "fr", value: Math.max(1, Math.round(v![2])) }));
+            // A line narrower than its row there (tabs centred under a heading): the row is as wide
+            // as the line, placed where it sits — not spread over (fr) or packed left of (hug) the row.
+            const rv = n.key && (c.view?.[bp]?.[n.key] as number[] | undefined);
+            const l = Math.min(...vs.map((v) => v![0])), r = Math.max(...vs.map((v) => v![0] + v![2]));
+            if (Array.isArray(rv) && rv[2] > 0 && r - l < rv[2] * 0.9) {
+              const inL = l - rv[0], inR = rv[0] + rv[2] - r;
+              spanBp[bp] = { widthUnit: "%", relWidth: +Math.min(100, (100 * (r - l + 2)) / rv[2]).toFixed(2), constraintX: Math.abs(inL - inR) <= 8 ? ["centerLeft"] : inL < inR ? ["left"] : ["right"] };
+            }
           }
         // Small pieces hug their content; their row keeps its desktop share only on desktop.
         const rowShare = share(span, area);
         const bp = (g: number) => ({ ...((small || tiles) && rowShare ? { relWidth: 100 } : {}), ...(gap > g ? { columnGap: g } : {}) });
         // A desktop gutter (space-between can measure 100px+) shrinks on tablet/phone.
-        const responsive: any = Object.keys(bp(24)).length ? { bp3: { config: bp(24) }, bp4: { config: bp(16) } } : undefined;
+        let responsive: any = Object.keys(bp(24)).length ? { bp3: { config: bp(24) }, bp4: { config: bp(16) } } : undefined;
+        for (const [b, cfg] of Object.entries(spanBp)) (responsive ??= {})[b] = { ...(responsive[b] || {}), config: { ...(responsive[b]?.config || {}), ...cfg } };
         // A full-width row whose pieces start in from its edges (a logo 48px from the bar's edge):
         // that inset is the row's side padding — 16px at most on tablet/phone.
         const inL = Math.round(left - n.x), inR = Math.round(n.x + n.w - right);
