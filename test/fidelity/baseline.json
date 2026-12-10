@@ -2,29 +2,29 @@
  "content": {
   "390": {
    "text": 1,
-   "x": 0.028,
-   "w": 0.049,
+   "x": 0.021,
+   "w": 0.021,
    "order": 1,
-   "height": 1.004,
-   "pixels": 0.221,
-   "score": 92
+   "height": 1.02,
+   "pixels": 0.205,
+   "score": 94
   },
   "768": {
    "text": 1,
-   "x": 0.014,
-   "w": 0.02,
+   "x": 0.005,
+   "w": 0.005,
    "order": 1,
-   "height": 1.084,
-   "pixels": 0.102,
-   "score": 96
+   "height": 1.025,
+   "pixels": 0.154,
+   "score": 97
   },
   "1440": {
    "text": 1,
    "x": 0.015,
    "w": 0.012,
    "order": 1,
-   "height": 1.03,
-   "pixels": 0.208,
+   "height": 1.039,
+   "pixels": 0.214,
    "score": 95
   },
   "sections": 2,
@@ -33,30 +33,30 @@
  "landing": {
   "390": {
    "text": 1,
-   "x": 0.028,
-   "w": 0.056,
-   "order": 0.944,
-   "height": 1.1,
-   "pixels": 0.39,
-   "score": 87
+   "x": 0.062,
+   "w": 0.044,
+   "order": 0.941,
+   "height": 0.833,
+   "pixels": 0.298,
+   "score": 86
   },
   "768": {
    "text": 1,
-   "x": 0.014,
-   "w": 0.029,
-   "order": 0.944,
-   "height": 1.401,
-   "pixels": 0.449,
+   "x": 0.064,
+   "w": 0.062,
+   "order": 1,
+   "height": 0.857,
+   "pixels": 0.281,
    "score": 86
   },
   "1440": {
    "text": 1,
-   "x": 0.005,
-   "w": 0.037,
-   "order": 0.944,
-   "height": 1.214,
-   "pixels": 0.393,
-   "score": 89
+   "x": 0.02,
+   "w": 0.008,
+   "order": 1,
+   "height": 1.166,
+   "pixels": 0.372,
+   "score": 91
   },
   "sections": 5,
   "coverage": 100
@@ -64,32 +64,125 @@
  "shop": {
   "390": {
    "text": 1,
-   "x": 0.028,
-   "w": 0.075,
-   "order": 0.926,
-   "height": 1.012,
-   "pixels": 0.329,
-   "score": 88
+   "x": 0.025,
+   "w": 0.006,
+   "order": 1,
+   "height": 1.048,
+   "pixels": 0.423,
+   "score": 91
   },
   "768": {
    "text": 1,
-   "x": 0.009,
-   "w": 0.045,
-   "order": 0.852,
-   "height": 1.061,
-   "pixels": 0.547,
-   "score": 86
+   "x": 0.014,
+   "w": 0.003,
+   "order": 1,
+   "height": 1.016,
+   "pixels": 0.478,
+   "score": 91
   },
   "1440": {
    "text": 1,
    "x": 0.015,
-   "w": 0.024,
-   "order": 0.889,
-   "height": 1.03,
-   "pixels": 0.342,
+   "w": 0.002,
+   "order": 1,
+   "height": 0.646,
+   "pixels": 0.264,
    "score": 91
   },
   "sections": 4,
+  "coverage": 100
+ },
+ "canifa.com": {
+  "390": {
+   "text": 0.673,
+   "x": 0.028,
+   "w": 0.051,
+   "order": 0.947,
+   "height": 0.99,
+   "pixels": 0.645,
+   "score": 73
+  },
+  "768": {
+   "text": 0.72,
+   "x": 0.026,
+   "w": 0.042,
+   "order": 0.964,
+   "height": 0.947,
+   "pixels": 0.536,
+   "score": 77
+  },
+  "1440": {
+   "text": 0.86,
+   "x": 0.007,
+   "w": 0.012,
+   "order": 0.984,
+   "height": 0.98,
+   "pixels": 0.445,
+   "score": 87
+  },
+  "sections": 18,
+  "coverage": 93
+ },
+ "www.bitis.com.vn": {
+  "390": {
+   "text": 0.807,
+   "x": 0.021,
+   "w": 0.038,
+   "order": 1,
+   "height": 1.111,
+   "pixels": 0.687,
+   "score": 78
+  },
+  "768": {
+   "text": 0.936,
+   "x": 0.014,
+   "w": 0.031,
+   "order": 1,
+   "height": 1.05,
+   "pixels": 0.649,
+   "score": 85
+  },
+  "1440": {
+   "text": 0.8,
+   "x": 0.006,
+   "w": 0.001,
+   "order": 1,
+   "height": 0.993,
+   "pixels": 0.289,
+   "score": 88
+  },
+  "sections": 11,
+  "coverage": 100
+ },
+ "www.coolmate.me": {
+  "390": {
+   "text": 0.975,
+   "x": 0.028,
+   "w": 0.053,
+   "order": 0.987,
+   "height": 1.109,
+   "pixels": 0.556,
+   "score": 85
+  },
+  "768": {
+   "text": 0.942,
+   "x": 0.016,
+   "w": 0.029,
+   "order": 1,
+   "height": 1.206,
+   "pixels": 0.681,
+   "score": 83
+  },
+  "1440": {
+   "text": 0.992,
+   "x": 0.005,
+   "w": 0.014,
+   "order": 0.966,
+   "height": 1.03,
+   "pixels": 0.406,
+   "score": 92
+  },
+  "sections": 15,
   "coverage": 100
  }
 }
