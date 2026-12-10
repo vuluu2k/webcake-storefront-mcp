@@ -2247,7 +2247,11 @@ function mobileOnly(sections: any[], pr: Record<string, any>, c: Ctx): number {
     if (!host) {
       const prev = sections.filter((s) => !s.mobileOnly && (pos(s, 1) ?? Infinity) < n.y).pop() || sections[0];
       const i = prev ? sections.indexOf(prev) + 1 : 0;
-      sections.splice(i, 0, { k: "section", x: 0, y: prev ? prev.y + prev.h : 0, w: c.W, h: 0, style: {}, pad: {}, content: n, mobileOnly: at });
+      // (Painted like the band beside it in the same wrapper: a dark footer's colour is the wrapper's.)
+      const up = key.slice(0, key.lastIndexOf("/"));
+      const st = prev?.key?.startsWith(`${up}/`) ? prev.style || {} : {};
+      const style = st.bg || st.gradient ? { ...(st.bg ? { bg: st.bg } : {}), ...(st.gradient ? { gradient: st.gradient } : {}) } : {};
+      sections.splice(i, 0, { k: "section", x: 0, y: prev ? prev.y + prev.h : 0, w: c.W, h: 0, style, pad: {}, content: n, mobileOnly: at });
       count++;
       continue;
     }
