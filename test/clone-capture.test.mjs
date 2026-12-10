@@ -367,3 +367,18 @@ test("clone capture: icon vẽ bằng ::before (ảnh nền) thành ảnh trên 
     await page.close();
   }
 });
+
+test("clone capture: chân trang chỉ nạp khi cuộn tới đúng đáy trang vẫn được chụp", { skip: !browser && "no local Chrome" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    // The footer comes 300ms after the window rests at the very bottom (an infinite-load sentinel).
+    await page.setContent(`<!doctype html><html><body style="margin:0;font:16px sans-serif">
+<div style="height:2000px;padding:20px"><p>Body text</p></div>
+<script>let t; addEventListener("scroll", () => { clearTimeout(t); if (scrollY + innerHeight >= document.documentElement.scrollHeight - 1) t = setTimeout(() => { if (document.querySelector("footer")) return; const f = document.createElement("footer"); f.style.cssText = "height:300px;padding:20px;background:#222;color:#fff"; f.innerHTML = "<p>Lazy footer text</p>"; document.body.appendChild(f); }, 300); });</script>
+</body></html>`);
+    const snap = await capturePage(page, 1440);
+    assert.ok(JSON.stringify(snap.sections).includes("Lazy footer text"), "footer loaded at the very bottom is captured");
+  } finally {
+    await page.close();
+  }
+});
