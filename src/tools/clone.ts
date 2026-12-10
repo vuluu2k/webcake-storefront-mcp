@@ -9,6 +9,7 @@ import type { Handle } from "../server.js";
 import { CLONE_SCRIPT, PROBE_SCRIPT, PROBE_WIDTHS, capturePage, snapshotToSource, imageRefs, rewriteImages } from "../builder/clone.js";
 import { validatePage, walk } from "../builder/page.js";
 import { codeOf } from "../builder/element-schema.js";
+import { REVIEW_SCRIPT, REVIEW_WIDTHS, reviewClone } from "../builder/clone-review.js";
 import { cachePut } from "./result-cache.js";
 import { cdnUpload } from "./builder-extras.js";
 import { assertPublicUrl, ssrfGuardOn } from "../ssrf.js";
@@ -16,8 +17,8 @@ import { assertPublicUrl, ssrfGuardOn } from "../ssrf.js";
 const RUN_HINT =
   "Open the page in your browser tool at ~1440px wide, let it load, run `script` there (chrome-devtools evaluate_script / claude-in-chrome javascript_tool / playwright evaluate — it is an async expression returning JSON), then call clone_page({ snapshot: <the result> }). For a faithful tablet/phone layout (what hides, mobile-only elements, real font sizes, rows that stay rows) also: for each [bp, width] of `probe_widths`, resize the viewport to that width, wait ~400 ms, evaluate `${probe_script}(${JSON.stringify(snapshot.probe)})` and set snapshot.probes[bp] to the result — before sending the snapshot. Without probes the clone still works, with guessed tablet/phone layout.";
 
-/** Headless capture with a local Chrome via playwright-core (optional dependency). */
-async function captureWithChrome(url: string, width: number): Promise<any> {
+/** Headless capture with a local Chrome via playwright-core (optional dependency). `run` measures the loaded page (default: the clone capture). */
+async function captureWithChrome(url: string, width: number, run: (page: any) => Promise<any> = (page) => capturePage(page, width)): Promise<any> {
   const mod = "playwright-core";
   let chromium: any;
   try {
@@ -67,7 +68,7 @@ async function captureWithChrome(url: string, width: number): Promise<any> {
     }
     const page = await context.newPage();
     await page.goto(url, { waitUntil: "networkidle", timeout: 45000 }).catch(() => undefined);
-    return await capturePage(page, width);
+    return await run(page);
   } finally {
     await browser.close();
   }
@@ -144,6 +145,45 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
     "Get the capture script for clone_page: run it inside the source page with YOUR browser tool when clone_page can't open the page itself (remote server, no local Chrome, a page behind login).",
     {},
     () => handle(async () => ({ script: CLONE_SCRIPT, probe_script: PROBE_SCRIPT, probe_widths: PROBE_WIDTHS, run: RUN_HINT }))
+  );
+
+  server.tool(
+    "review_clone",
+    `Check a built clone against its source and get what to fix. Both pages are measured the same way at ${REVIEW_WIDTHS.join(" / ")} px: texts found, left edge and width of each text block, font size/weight/colour, top-to-bottom order, each clone section's height against the same stretch of the source, page height. Returns a score (0-100) per width and overall, and issues worst first, each with the clone's element_id and the fix in px (position, type, order, section_height, page_height, missing_text). Then fix them on the clone with page_element update_page_element / update_page_elements at that breakpoint (or global_section for header/footer ids), preview_page again for a fresh url and review once more; stop at score >= 90 or after 3 rounds. Pass source_url and clone_url (the preview_page url of the built page, or its live url); a server without a browser answers needs_browser: then evaluate \`script\` in your browser on each page at each width of \`widths\` (load the page at that width) and call again with source and clone set to { "<width>": <result> }.`,
+    {
+      source_url: z.string().url().regex(/^https?:\/\//i, "http(s) URLs only").describe("The page that was cloned"),
+      clone_url: z.string().url().regex(/^https?:\/\//i, "http(s) URLs only").describe("The built clone: its preview_page url (or the live url)"),
+      source: z.any().optional().describe("Measurements of the source by `script`: { \"1440\": result, \"768\": result, \"390\": result } (object or JSON string)"),
+      clone: z.any().optional().describe("Measurements of the clone, same shape as source"),
+      max_issues: z.number().int().min(1).max(60).optional().describe("Issues to return (default 25)"),
+    },
+    ({ source_url, clone_url, source, clone, max_issues }) =>
+      handle(async () => {
+        let src = typeof source === "string" ? JSON.parse(source) : source;
+        let cln = typeof clone === "string" ? JSON.parse(clone) : clone;
+        if (!src || !cln) {
+          await assertPublicUrl(source_url);
+          await assertPublicUrl(clone_url);
+          try {
+            src = {}; cln = {};
+            for (const w of REVIEW_WIDTHS) {
+              src[w] = await captureWithChrome(source_url, w, (page) => page.evaluate(REVIEW_SCRIPT));
+              cln[w] = await captureWithChrome(clone_url, w, (page) => page.evaluate(REVIEW_SCRIPT));
+            }
+          } catch (e: any) {
+            if (!String(e?.message).startsWith("NO_BROWSER")) throw e;
+            return { needs_browser: true, reason: e.message, script: REVIEW_SCRIPT, widths: REVIEW_WIDTHS,
+              next: "For each width in widths: open source_url at that viewport width (height 900), let it load, evaluate script (an async expression returning JSON); same for clone_url. Then review_clone({ source_url, clone_url, source: { \"<width>\": result, … }, clone: { … } })." };
+          }
+        }
+        const review = reviewClone(src, cln, max_issues || 25);
+        return {
+          ...review,
+          next: review.score >= 90 && !review.issues.some((i: any) => i.kind === "missing_text")
+            ? "Close to the source. Fix any issue left that is visible, or stop here."
+            : "Fix the issues top-down on the clone: position → the element's width / margin (or its row's column widths) at that breakpoint; type → font-size / font-weight / color; order → the row / column layout; section_height → the section's padding, row gaps or image heights; missing_text → add the text (or un-hide it at that breakpoint). Use page_element update_page_elements with the element_id (global_section for header/footer). Then preview_page for a fresh url and review_clone again.",
+        };
+      })
   );
 
   server.tool(
