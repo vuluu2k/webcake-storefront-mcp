@@ -382,3 +382,25 @@ test("clone capture: chân trang chỉ nạp khi cuộn tới đúng đáy trang
     await page.close();
   }
 });
+
+test("clone capture: chân trang chỉ hiện trên điện thoại (dải riêng, ẩn ở desktop) thành section riêng, ẩn ở desktop", { skip: !browser && "no local Chrome" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.setContent(`<!doctype html><html><head><style>.m{display:none}@media (max-width:992px){.d{display:none}.m{display:block}}</style></head><body style="margin:0;font:16px sans-serif">
+<section style="height:600px;padding:40px"><h1>Trang chủ</h1></section>
+<div><div class="d" style="height:1200px;padding:20px;background:#222;color:#fff"><h2>Footer desktop</h2></div>
+<div class="m" style="padding:20px;background:#222;color:#fff"><h2>Chính sách</h2><p>Hệ thống cửa hàng</p></div>
+<div style="height:60px;padding:20px">© Công ty</div></div></body></html>`);
+    const snap = await capturePage(page, 1440);
+    assert.ok(JSON.stringify(snap.probes.bp4.extra || {}).includes("Chính sách"), "the phone-only band is captured in the phone pass");
+    const src = finalizeForRender(snapshotToSource(snap).source);
+    const i = src.sections.findIndex((s) => JSON.stringify(s).includes("Chính sách"));
+    assert.ok(i > 0, "a section of its own");
+    const s = src.sections[i];
+    assert.equal(s.bp1.config.isHidden, true, "hidden on desktop");
+    assert.equal(s.bp4.config.isHidden, false, "shown on the phone");
+    assert.ok(src.sections.findIndex((x) => JSON.stringify(x).includes("Công ty")) > i, "above the band the phone shows below it");
+  } finally {
+    await page.close();
+  }
+});

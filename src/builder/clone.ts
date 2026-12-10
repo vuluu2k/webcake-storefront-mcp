@@ -655,6 +655,8 @@ export async function captureInPage(opts: any = {}): Promise<any> {
   // A zero-height wrapper (often around a fixed header) is see-through: take its children.
   const expand = (k: any, d = 0): any[] => {
     const h = k.getBoundingClientRect().height;
+    // (A band hidden here — a phone-only footer — is still probed: the narrower passes may show it.)
+    if (cs(k).display === "none" && hiddenKeys.length < 400 && ((k.textContent || "").trim() || k.querySelector("img,svg,picture")) && !hiddenKeys.includes(keyOf(k))) hiddenKeys.push(keyOf(k));
     if (h >= 8) return visible(k) ? [k] : [];
     return d < 4 && cs(k).display !== "none" ? arr(k.children).flatMap((c) => expand(c, d + 1)) : [];
   };
@@ -2203,8 +2205,16 @@ function mobileOnly(sections: any[], pr: Record<string, any>, c: Ctx): number {
   let count = 0;
   for (const [key, { n, at }] of found) {
     const host = hosts.filter(([k]) => key.startsWith(`${k}/`)).sort((a, b) => b[0].length - a[0].length)[0]?.[1];
-    if (!host) continue;
     n.mobileOnly = at;
+    // A band of its own (no captured ancestor: a phone-only footer beside the desktop one): a
+    // section of its own, between the bands the phone shows above and below it.
+    if (!host) {
+      const prev = sections.filter((s) => !s.mobileOnly && (pos(s, 1) ?? Infinity) < n.y).pop() || sections[0];
+      const i = prev ? sections.indexOf(prev) + 1 : 0;
+      sections.splice(i, 0, { k: "section", x: 0, y: prev ? prev.y + prev.h : 0, w: c.W, h: 0, style: {}, pad: {}, content: n, mobileOnly: at });
+      count++;
+      continue;
+    }
     // Into a group: a box/section holding one node gets a column around it first.
     const slot = host.k === "group" ? host : host.content?.k === "group" ? host.content : null;
     const g = slot || (host.content = { k: "group", dir: "col", gap: 0, x: host.x, y: host.y, w: host.w, h: host.h, kids: host.content ? [host.content] : [] });
@@ -2259,9 +2269,12 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
   };
   const gapTop = srcs.map(() => 0), gapBot = srcs.map(() => 0);
   srcs.forEach((x, i) => {
-    const g = i > 0 ? Math.round(x.y - (srcs[i - 1].y + srcs[i - 1].h)) : 0;
+    // (Between the bands the desktop shows: a phone-only band takes no desktop gap.)
+    let j = i - 1;
+    while (j >= 0 && srcs[j].mobileOnly) j--;
+    const g = j >= 0 && !x.mobileOnly ? Math.round(x.y - (srcs[j].y + srcs[j].h)) : 0;
     if (g < 4 || g > 200) return;
-    if (!own(srcs[i - 1]) || own(x)) gapBot[i - 1] += g; else gapTop[i] += g;
+    if (!own(srcs[j]) || own(x)) gapBot[j] += g; else gapTop[i] += g;
   });
   for (let si = 0; si < srcs.length; si++) {
     let s = srcs[si];
@@ -2297,7 +2310,7 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
     const padBottom = clampPad((geo.length ? s.y + s.h - lastY : pad.b || 0) + gapBot[si]);
     // A section with no paint of its own shows the source page's background (dark sites).
     const st = s.style?.bg || s.style?.bgImage || s.style?.gradient || white(c.pageBg) ? s.style : { ...s.style, bg: c.pageBg };
-    const layers = viewLayers({ k: "section", key: s.key }, c);
+    const layers = viewLayers({ k: "section", key: s.key, mobileOnly: s.mobileOnly }, c);
     const section = buildSection(children, {
       ...(Object.keys(layers).length ? { responsive: layers } : {}),
       style: bgStyle(st, white(c.pageBg) ? undefined : c.pageBg),
@@ -2306,6 +2319,8 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
       rowGap: content?.k === "group" && content.dir === "col" ? Math.min(content.gap ?? 16, 160) : undefined,
       autoRows: true,
     });
+    // A phone-only band: hidden on desktop (its responsive layers show it where it shows).
+    if (s.mobileOnly && section.runtime) section.runtime.config = { ...(section.runtime.config || {}), isHidden: true };
     // Desktop spacing is roomier than a phone's: the spacer rows take the space the source measured
     // there (its content's first/last edge in the band, plus the gap to the next band); unmeasured,
     // they shrink to ¾ on tablet, ½ on phone.
