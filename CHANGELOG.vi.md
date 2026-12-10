@@ -5,6 +5,18 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.6] - 2026-12-10
+
+### Fixed
+- `clone_page` nay nhận diện một `<div class="btn">` có nền chỉ chứa nhãn chữ của nó (một nút được site tự nối hành vi bằng script) là nút, không chỉ riêng thẻ `<a>` và `<button>`.
+- `clone_page` nay coi chữ trang trí chỉ có viền mờ, không tô (viền ở mức vài phần trăm opacity) là vô hình và bỏ qua nó, thay vì chụp lại hộp đo của nó — thường là một hộp xoay cao tới hàng nghìn pixel — khiến nội dung thật (ví dụ cột khuyến mãi) bị đẩy xuống dòng khác.
+- Việc tách section của `clone_page` nay bỏ qua mọi phần tử nằm bên trong một lớp fixed (ví dụ thẻ cookie lồng trong một wrapper fixed cao 0px), không chỉ riêng phần tử tự mang `position: fixed`, khi xét việc xếp chồng để chia section; đồng thời nay giữ một dải ngắn bao quanh một mẩu hẹp có màu (ví dụ nút nằm dưới một khối) đúng là một dải, thay vì làm phẳng nó thành một section có nền trải kín hết mép.
+- `clone_page` nay chỉ co nhỏ bề rộng của nút/tab theo kích thước đo được ở một breakpoint khi trang gốc thực sự thu hẹp nó lại, giữ nguyên dạng co giãn tự do cho nút mà trang gốc kéo giãn hết chiều rộng trên điện thoại, thay vì ép nó về một bề rộng pixel cố định.
+- Việc trích xuất danh sách sản phẩm của `clone_page` nay không còn lấy nhãn chữ phủ trên ảnh sản phẩm (ví dụ "NEW", dải voucher) làm tên sản phẩm.
+- `clone_page` nay căn chữ ôm nội dung trong một hàng theo đúng phía của nó (trái hoặc phải, khớp `text-align` của trang gốc) khi hàng đó xuống dòng ở breakpoint hẹp hơn, thay vì luôn căn giữa.
+- Việc nhận diện hàng vuốt ngang của `clone_page` nay đọc đúng hộp đo của chính từng phần tử con (trước đây bị bỏ lỡ khi wrapper của nó bị gộp lúc chụp), và kích hoạt khi một dải ô nhỏ hoặc dải tab chạy tràn ra ngoài mép màn hình, không chỉ tràn qua mép phải của hàng; đồng thời nay cũng áp dụng cho slider có đủ số thẻ lấp đầy khung nhìn, thay vì luôn bỏ qua mọi slider và mọi hàng ô nhỏ.
+- `clone_page` nay ghi lại, theo từng breakpoint, bề rộng các cột đo được tại nơi trang gốc vẫn giữ mọi ô của hàng trên một dòng (`colWidthsBp` trong `runtime.config`), để tiêu đề đứng cạnh link "Xem tất cả" không còn bị gãy thành ba dòng do cột link chiếm hết khoảng trống rảnh của layout desktop.
+
 ## [2.17.5] - 2026-12-09
 
 ### Fixed

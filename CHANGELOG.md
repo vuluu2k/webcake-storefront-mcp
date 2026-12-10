@@ -5,6 +5,18 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.6] - 2026-12-10
+
+### Fixed
+- `clone_page` now recognizes a painted `<div class="btn">` holding only its label (a button the source wires up in script) as a button, not just `<a>` and `<button>` tags.
+- `clone_page` now treats faint, unfilled outline-only decorative text (a stroke at a few percent opacity, no fill) as invisible and drops it, instead of capturing its bounding box — often a rotated box thousands of pixels tall — and letting it push real content (e.g. a promotion column) onto the next line.
+- `clone_page`'s section splitting now ignores an element sitting anywhere inside a fixed-position layer (e.g. a cookie banner nested in a zero-height fixed wrapper), not just an element that is itself `position: fixed`, when deciding where sections break, and now keeps a short band wrapping one narrow painted piece (e.g. a button below a block) as its own band instead of flattening it into an edge-to-edge painted section.
+- `clone_page` now shrinks a button's or tab's width at a breakpoint to its measured size there only when the source actually narrows it, leaving a button the source stretches full width on phone fluid instead of pinning it to a fixed pixel width.
+- `clone_page`'s product-list extraction no longer picks a text badge overlaid on the product picture (e.g. "NEW", a voucher strip) as the product name.
+- `clone_page` now aligns a content-sized text inside a row to its own side (left or right, matching the source's `text-align`) once the row wraps at a narrower breakpoint, instead of always centering it.
+- `clone_page`'s horizontal-swipe-row detection now reads each child's own measured box (previously missed when its wrapper was folded away during capture) and fires when a strip of small tiles or tabs runs past the screen edge, not only past the row's own right edge, and now also applies to a slider with enough cards to fill the viewport instead of skipping every slider and small-tile row.
+- `clone_page` now records, per breakpoint, the column widths measured where the source still keeps every cell of a row on one line (`colWidthsBp` in `runtime.config`), so a heading next to a "see all" link no longer wraps the heading onto three lines because the link column claims the desktop layout's free space.
+
 ## [2.17.5] - 2026-12-09
 
 ### Fixed
