@@ -9,7 +9,7 @@ import type { Handle } from "../server.js";
 import { CLONE_SCRIPT, PROBE_SCRIPT, PROBE_WIDTHS, capturePage, snapshotToSource, imageRefs, rewriteImages } from "../builder/clone.js";
 import { validatePage, walk } from "../builder/page.js";
 import { codeOf } from "../builder/element-schema.js";
-import { REVIEW_SCRIPT, REVIEW_WIDTHS, reviewClone } from "../builder/clone-review.js";
+import { REVIEW_SCRIPT, REVIEW_WIDTHS, reviewClone, auditPage } from "../builder/clone-review.js";
 import { cachePut } from "./result-cache.js";
 import { cdnUpload } from "./builder-extras.js";
 import { assertPublicUrl, ssrfGuardOn } from "../ssrf.js";
@@ -149,7 +149,7 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
 
   server.tool(
     "review_clone",
-    `Check a built clone against its source and get what to fix. Both pages are measured the same way at ${REVIEW_WIDTHS.join(" / ")} px: texts found, left edge and width of each text block, font size/weight/colour, top-to-bottom order, each clone section's height against the same stretch of the source, page height. Returns a score (0-100) per width and overall, and issues worst first, each with the clone's element_id and the fix in px (position, type, order, section_height, page_height, missing_text). Then fix them on the clone with page_element update_page_element / update_page_elements at that breakpoint (or global_section for header/footer ids), preview_page again for a fresh url and review once more; stop at score >= 90 or after 3 rounds. Pass source_url and clone_url (the preview_page url of the built page, or its live url); a server without a browser answers needs_browser: then evaluate \`script\` in your browser on each page at each width of \`widths\` (load the page at that width) and call again with source and clone set to { "<width>": <result> }.`,
+    `Check a built clone against its source and get what to fix. Both pages are measured the same way at ${REVIEW_WIDTHS.join(" / ")} px: texts found, left edge and width of each text block, font size/weight/colour, top-to-bottom order, each clone section's height against the same stretch of the source, the background behind each text, the large pictures of each section, page height — and layout breakage on the clone the source does not have (see audit_page). Returns a score (0-100) per width and overall, and issues worst first, each with the clone's element_id and the fix in px (position, type, order, section_height, background, missing_image, image_size, page_height, missing_text, and the audit_page kinds). Then fix them on the clone with page_element update_page_element / update_page_elements at that breakpoint (or global_section for header/footer ids), preview_page again for a fresh url and review once more; stop at score >= 90 or after 3 rounds. Pass source_url and clone_url (the preview_page url of the built page, or its live url); a server without a browser answers needs_browser: then evaluate \`script\` in your browser on each page at each width of \`widths\` (load the page at that width) and call again with source and clone set to { "<width>": <result> }.`,
     {
       source_url: z.string().url().regex(/^https?:\/\//i, "http(s) URLs only").describe("The page that was cloned"),
       clone_url: z.string().url().regex(/^https?:\/\//i, "http(s) URLs only").describe("The built clone: its preview_page url (or the live url)"),
@@ -181,7 +181,39 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
           ...review,
           next: review.score >= 90 && !review.issues.some((i: any) => i.kind === "missing_text")
             ? "Close to the source. Fix any issue left that is visible, or stop here."
-            : "Fix the issues top-down on the clone: position → the element's width / margin (or its row's column widths) at that breakpoint; type → font-size / font-weight / color; order → the row / column layout; section_height → the section's padding, row gaps or image heights; missing_text → add the text (or un-hide it at that breakpoint). Use page_element update_page_elements with the element_id (global_section for header/footer). Then preview_page for a fresh url and review_clone again.",
+            : "Fix the issues top-down on the clone: position → the element's width / margin (or its row's column widths) at that breakpoint; type → font-size / font-weight / color; order → the row / column layout; section_height → the section's padding, row gaps or image heights; background → the element's background colour / picture; missing_image / image_size → add the picture or set its size; overflow_x / off_screen / text_clipped / text_overlap / image_distorted → as the fix says, at that breakpoint; missing_text → add the text (or un-hide it at that breakpoint). Use page_element update_page_elements with the element_id (global_section for header/footer). Then preview_page for a fresh url and review_clone again.",
+        };
+      })
+  );
+
+  server.tool(
+    "audit_page",
+    `Check any page for broken layout and get what to fix — a page you built or edited, not only a clone. Measured at ${REVIEW_WIDTHS.join(" / ")} px: the page scrolling sideways and the elements causing it (overflow_x), elements cut off at a screen edge (off_screen), text cut by its box (text_clipped) or shortened with "…" (text_ellipsis), texts overlapping (text_overlap), broken (image_broken) or stretched (image_distorted) pictures, tall empty sections (empty_section), and on a phone text under 12px (small_text) and tap targets under 32px (tap_target). Returns a score (0-100) per width and overall, issues worst first with the builder element_id (on a WebCake page; else \`where\`), the widths it shows at and the fix, plus design hints (type_scale, text_colours, section_padding, long_lines). Fix them with page_element update_page_elements at that breakpoint, preview_page for a fresh url and audit again. Pass url (preview_page url or live url); a server without a browser answers needs_browser: then evaluate \`script\` in your browser on the page at each width of \`widths\` (load the page at that width) and call again with page set to { "<width>": <result> }.`,
+    {
+      url: z.string().url().regex(/^https?:\/\//i, "http(s) URLs only").describe("The page to check: its preview_page url or live url"),
+      page: z.any().optional().describe("Measurements by `script`: { \"1440\": result, \"768\": result, \"390\": result } (object or JSON string)"),
+      max_issues: z.number().int().min(1).max(60).optional().describe("Issues to return (default 25)"),
+    },
+    ({ url, page, max_issues }) =>
+      handle(async () => {
+        let m = typeof page === "string" ? JSON.parse(page) : page;
+        if (!m) {
+          await assertPublicUrl(url);
+          try {
+            m = {};
+            for (const w of REVIEW_WIDTHS) m[w] = await captureWithChrome(url, w, (p) => p.evaluate(REVIEW_SCRIPT));
+          } catch (e: any) {
+            if (!String(e?.message).startsWith("NO_BROWSER")) throw e;
+            return { needs_browser: true, reason: e.message, script: REVIEW_SCRIPT, widths: REVIEW_WIDTHS,
+              next: "For each width in widths: open url at that viewport width (height 900), let it load, evaluate script (an async expression returning JSON). Then audit_page({ url, page: { \"<width>\": result, … } })." };
+          }
+        }
+        const audit = auditPage(m, max_issues || 25);
+        return {
+          ...audit,
+          next: audit.issues.length
+            ? "Fix the issues top-down: each names the element_id, the widths and the fix (at that breakpoint). Use page_element update_page_elements (global_section for header/footer ids), then preview_page for a fresh url and audit_page again. Hints are design consistency: apply them when they fit the design."
+            : "No broken layout found. Apply the hints if they fit the design.",
         };
       })
   );
