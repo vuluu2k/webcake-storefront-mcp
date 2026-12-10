@@ -34,15 +34,30 @@ const targets = urls.length
       .map((f) => ({ name: f.replace(/\.html$/, ""), url: pathToFileURL(path.join(DIR, "fixtures", f)).href }));
 
 // ── In-page probes ────────────────────────────────────────────────────────────────────────
+// Not counted: text in a product card (picture + price: the store's own data on the clone, the
+// source's on the source), in a fixed layer (cookie bar, chat) and off the screen sideways.
 const textBlocks = () => {
   const out = [];
+  const PRICE = /\d[\d.,]*\s?(₫|đ|vnđ|vnd)|(₫|\$|€)\s?\d/i;
+  const card = (el) => {
+    for (let a = el, i = 0; a && a !== document.body && i < 8; a = a.parentElement, i++) {
+      const r = a.getBoundingClientRect();
+      if (r.width > innerWidth * 0.6) return false;
+      if (a.querySelector("img") && PRICE.test(a.innerText || "")) return true;
+    }
+    return false;
+  };
   const walk = (el) => {
     const s = getComputedStyle(el);
-    if (s.display === "none" || s.visibility === "hidden") return;
-    const own = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ").replace(/\s+/g, " ").trim().toLowerCase();
+    if (s.display === "none" || s.visibility === "hidden" || s.position === "fixed") return;
+    // A run of text with inline pieces (a bold label, a counter <span>) is one block: the clone may
+    // write it as one rich text, the source as several elements.
+    const inline = [...el.children].every((c) => /^inline/.test(getComputedStyle(c).display) && !c.querySelector("div,p,li,img,h1,h2,h3,h4,h5,h6"));
+    const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+    const own = (hasText && inline ? el.innerText : [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join(" ")).replace(/\s+/g, " ").trim().toLowerCase();
     const r = el.getBoundingClientRect();
-    if (own && r.width > 0 && r.height > 0) out.push({ t: own, x: r.left + scrollX, y: r.top + scrollY, w: r.width });
-    for (const c of el.children) walk(c);
+    if (own && r.width > 2 && r.height > 2 && r.right > 0 && r.left < innerWidth && !card(el)) out.push({ t: own, x: r.left + scrollX, y: r.top + scrollY, w: r.width });
+    if (!(hasText && inline)) for (const c of el.children) walk(c);
   };
   walk(document.body);
   return { blocks: out, height: document.documentElement.scrollHeight };
@@ -54,6 +69,14 @@ async function shoot(browser, url, width, file) {
   await page.evaluate(async () => {
     for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); }
     scrollTo(0, 0);
+    // Overlays (cookie card, consent backdrop, chat bubble) out of the picture on both sides; a
+    // pinned header bar stays.
+    for (const e of document.querySelectorAll("body *")) {
+      const st = getComputedStyle(e);
+      if (st.position !== "fixed") continue;
+      const r = e.getBoundingClientRect();
+      if (!(r.top <= 8 && r.height < 200 && r.width > innerWidth * 0.9)) e.style.setProperty("visibility", "hidden", "important");
+    }
   });
   await page.waitForTimeout(500);
   const probe = await page.evaluate(textBlocks);

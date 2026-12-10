@@ -325,6 +325,28 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     return el.tagName !== "BUTTON" && (!!b.bg || !!b.gradient || !!b.border) && px(s.paddingLeft) + px(s.paddingRight) >= 12;
   };
 
+  // An icon drawn by ::before / ::after (a background picture on the pseudo element: the store,
+  // account and cart icons above their labels) → a picture where the pseudo box sits.
+  const pseudoIcons = (el: any, r: any, s: any): any[] => {
+    const out: any[] = [];
+    for (const which of ["::before", "::after"]) {
+      const ps = (window as any).getComputedStyle(el, which);
+      if (!ps || ps.content === "none" || ps.display === "none" || ps.visibility === "hidden") continue;
+      const m = /url\(["']?([^"')]+)/.exec(ps.backgroundImage) || /url\(["']?([^"')]+)/.exec(ps.content);
+      const w = px(ps.width), h = px(ps.height);
+      if (!m || !(w >= 8 && h >= 8 && w <= 64 && h <= 64)) continue;
+      let x: number, y: number;
+      if (ps.position === "absolute" && s.position !== "static" && ps.left !== "auto" && ps.top !== "auto") (x = r.x + px(ps.left)), (y = r.y + px(ps.top));
+      else {
+        y = which === "::before" ? r.y + px(s.paddingTop) + px(ps.marginTop) : r.y + r.h - px(s.paddingBottom) - h;
+        const ta = s.textAlign;
+        x = ta === "center" || /flex/.test(s.display) && s.alignItems === "center" && s.flexDirection === "column" ? r.x + (r.w - w) / 2 : /right|end/.test(ta) ? r.x + r.w - px(s.paddingRight) - w : r.x + px(s.paddingLeft) + px(ps.marginLeft);
+      }
+      out.push({ k: "image", x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), src: abs(m[1]), alt: "" });
+    }
+    return out;
+  };
+
   const form = (el: any, r: any, s: any) => {
     const fields: any[] = [];
     let submit = "";
@@ -576,13 +598,16 @@ export async function captureInPage(opts: any = {}): Promise<any> {
         }
         else if (s.overflow === "visible" && bottom > r.y + r.h + 2) n.h = bottom - r.y;
       }
-      return painted(b) ? { k: "box", ...r, style: b, pad: pads(s), content: n } : n;
+      const pi = pseudoIcons(el, r, s);
+      const body = pi.length ? arrange([...pi, n], r, keyOf(el)) : n;
+      return painted(b) ? { k: "box", ...r, style: b, pad: pads(s), content: body } : body;
     }
     let kids: any[] = [];
     for (const c of arr(el.children)) {
       const n = node(c);
       if (n) (kids.push(n), slot.set(n, box(c)));
     }
+    kids.unshift(...pseudoIcons(el, r, s));
     const sl = slides(el, kids);
     kids = sl.kids;
     const { slider, clip } = sl;
@@ -1403,7 +1428,9 @@ function foldSearchIcons(kids: any[]): any[] {
   if (!boxes.length) return kids;
   const icons = new Map<any, any>();
   const rest = kids.filter((k) => {
-    if (!k || (k.k !== "icon" && k.k !== "image") || k.w > 40 || k.h > 40) return true;
+    // (A bare box painted with a picture — a CSS background magnifier — counts as one.)
+    const pic = k && (k.k === "icon" || k.k === "image" || (k.k === "box" && k.style?.bgImage && !k.content));
+    if (!pic || k.w > 40 || k.h > 40) return true;
     const cx = k.x + k.w / 2;
     const cy = k.y + k.h / 2;
     const s = boxes.find((b) => cx > b.x && cx < b.x + b.w && cy > b.y && cy < b.y + b.h);

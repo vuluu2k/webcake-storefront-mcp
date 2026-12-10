@@ -340,3 +340,30 @@ test("clone capture: chữ viền mờ trang trí bị bỏ; thẻ cookie trong 
     await page.close();
   }
 });
+
+test("clone capture: icon vẽ bằng ::before (ảnh nền) thành ảnh trên nhãn; kính lúp là hộp ảnh nền trong ô tìm kiếm", { skip: !browser && "no local Chrome" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    const svg = "data:image/svg+xml;base64," + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="8"/></svg>').toString("base64");
+    await page.setContent(`<!doctype html><style>.ic::before{content:"";display:block;width:24px;height:24px;margin:0 auto 4px;background:url(${svg})}</style><body style="margin:0;font:12px Arial">
+<header style="display:flex;justify-content:space-between;align-items:center;height:70px;padding:0 75px;background:#fff">
+  <b>Logo</b>
+  <div style="position:relative;width:378px"><input type="search" placeholder="Tìm kiếm" style="width:100%;height:45px;padding-left:40px"><span style="position:absolute;left:16px;top:12px;width:20px;height:20px;background:url(${svg})"></span></div>
+  <div style="display:flex;gap:30px"><div class="ic" style="text-align:center"><span>Cửa hàng</span></div><div class="ic" style="text-align:center"><span>Giỏ hàng</span></div></div>
+</header><p style="height:600px">Nội dung</p></body>`);
+    const snap = await capturePage(page);
+    const all = [];
+    const w = (n) => { if (!n || typeof n !== "object") return; all.push(n); for (const k of [n.content, n.body, ...(n.kids || [])]) w(k); };
+    snap.sections.forEach(w);
+    const label = all.find((n) => n.text === "Cửa hàng");
+    const icon = all.find((n) => n.k === "image" && n.w === 24 && n.y < label.y && Math.abs(n.x + 12 - (label.x + label.w / 2)) < 8);
+    assert.ok(icon, "the ::before picture above the label");
+    const out = snapshotToSource(snap);
+    const found = [];
+    const v = (n) => { if (!n) return; found.push(n); (n.children || []).forEach(v); };
+    out.source.sections.forEach(v);
+    assert.equal(found.find((n) => n.type === "input-search")?.specials?.showIcon, true);
+  } finally {
+    await page.close();
+  }
+});
