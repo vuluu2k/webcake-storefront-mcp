@@ -50,6 +50,9 @@ const textBlocks = () => {
   const walk = (el) => {
     const s = getComputedStyle(el);
     if (s.display === "none" || s.visibility === "hidden" || s.position === "fixed") return;
+    // Visually hidden (sr-only: a 1px clipped box) — its links have boxes of their own.
+    const b0 = el.getBoundingClientRect();
+    if ((s.overflow !== "visible" && (b0.width <= 2 || b0.height <= 2)) || /^rect/.test(s.clip) || s.clipPath === "inset(50%)") return;
     // A run of text with inline pieces (a bold label, a counter <span>) is one block: the clone may
     // write it as one rich text, the source as several elements.
     const inline = [...el.children].every((c) => /^inline/.test(getComputedStyle(c).display) && !c.querySelector("div,p,li,img,h1,h2,h3,h4,h5,h6"));
@@ -67,8 +70,11 @@ async function shoot(browser, url, width, file) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, bypassCSP: true });
   await page.goto(url, { waitUntil: "networkidle", timeout: 60000 }).catch(() => undefined);
   await page.evaluate(async () => {
-    for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); }
+    for (let y = 0; y < document.body.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 150)); }
     scrollTo(0, 0);
+    // Lazy pictures loaded on both sides (a blank source slot is not the clone's fault).
+    const wait = [...document.images].filter((i) => !i.complete).map((i) => new Promise((r) => { i.onload = i.onerror = r; }));
+    await Promise.race([Promise.all(wait), new Promise((r) => setTimeout(r, 5000))]);
     // Overlays (cookie card, consent backdrop, chat bubble) out of the picture on both sides; a
     // pinned header bar stays.
     for (const e of document.querySelectorAll("body *")) {

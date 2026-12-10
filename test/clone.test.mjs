@@ -803,3 +803,30 @@ test("clone: hàng đo được trên điện thoại — tiêu đề + 'xem t�
   const wide = finalizeForRender(snapshotToSource({ viewport: { w: 1440 }, sections: [snap.sections[4]], probes: { bp4: { view: { "3/0": [16, 2000, 358, 40, 14] } } } }).source);
   assert.notEqual(wide.sections[0].children[0].bp4.config.widthUnit, "px");
 });
+
+test("clone: hàng rộng hơn màn hình tablet (2 khối 587px) → vuốt ngang, không xếp chồng", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const pic = (x, key) => ({ k: "image", key, x, y: 100, w: 587, h: 616, src: `https://x.test/${key}.jpg` });
+  const snap = { viewport: { w: 1440 }, sections: [{ k: "section", key: "0", x: 68, y: 100, w: 1190, h: 616, style: {}, content: { k: "group", dir: "row", key: "0/0", gap: 16, x: 68, y: 100, w: 1190, h: 616, kids: [pic(68, "0/0/0"), pic(671, "0/0/1")] } }],
+    probes: { bp3: { columns: { "0/0": 1 }, view: { "0/0": [28, 2822, 1190, 616, 16], "0/0/0": [28, 2822, 587, 616, 16], "0/0/1": [631, 2822, 587, 616, 16] } } } };
+  const row = finalizeForRender(snapshotToSource(snap).source).sections[0].children[0];
+  assert.match(row.specials?.custom_css || "", /max-width: 992px[\s\S]*overflow-x: auto/);
+  assert.equal(row.bp3.config.columns.length, 2);
+  assert.equal(row.children[1].bp3.style.width, 587);
+});
+
+test("clone: lề trên/dưới của section trên tablet/điện thoại lấy theo đo ở đó (không còn ¾ / ½ cố định)", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const sec = (key, y, h, t) => ({ k: "section", key, x: 0, y, w: 1440, h, style: {}, pad: { t: 80, b: 80 }, content: { k: "group", dir: "col", gap: 16, x: 60, y: y + 80, w: 1320, h: h - 160, kids: [T(60, y + 80, 600, 40, t, { key: `${key}/0` }), T(60, y + 136, 600, 24, t + " mô tả", { key: `${key}/1` })] } });
+  const snap = { viewport: { w: 1440 }, pageBg: "rgb(255, 255, 255)", sections: [sec("0", 0, 240, "Một"), sec("1", 240, 240, "Hai")],
+    probes: { bp4: { view: { "0": [0, 0, 390, 150], "0/0": [16, 24, 358, 30, 24], "0/1": [16, 62, 358, 40, 14], "1": [0, 150, 390, 150], "1/0": [16, 174, 358, 30, 24], "1/1": [16, 212, 358, 40, 14] } } } };
+  const src = finalizeForRender(snapshotToSource(snap).source);
+  const rows = src.sections[0].bp4.config.rows;
+  // measured on the phone: 24px above the heading, 48px below the text (150 - 102)
+  assert.equal(rows[0].min.absValue, 24);
+  assert.equal(rows[rows.length - 1].min.absValue, 48);
+  // tablet unmeasured: the old ¾ rule
+  assert.equal(src.sections[0].bp3.config.rows[0].min.absValue, 60);
+  // the gap between the heading and its text: 16px on desktop, 8px measured on the phone
+  assert.equal(src.sections[0].bp4.config.rowGap, 8);
+});

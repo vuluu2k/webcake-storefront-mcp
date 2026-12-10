@@ -2022,6 +2022,23 @@ function specOf(n: any, c: Ctx, area?: Area): any {
   }
 }
 
+/** A band's top/bottom space at bp as measured there: from its edge to its content's first/last
+ *  edge (every measured part), plus the gap to the band above/below when that gap is this band's. */
+function bandPads(srcs: any[], si: number, geo: any[], c: Ctx, bp: string, withAbove: boolean, withBelow: boolean): { t: number; b: number } | undefined {
+  const vw = c.view?.[bp] || {};
+  const at = (s: any) => (s?.key && Array.isArray(vw[s.key]) && vw[s.key][3] > 0 ? (vw[s.key] as number[]) : undefined);
+  const sv = at(srcs[si]);
+  if (!sv) return undefined;
+  const vs = geo.flatMap(parts).map((p: any) => p.key && vw[p.key]).filter((v: any) => Array.isArray(v) && v[3] > 0 && v[2] > 0) as number[][];
+  if (!vs.length) return undefined;
+  const top = Math.min(...vs.map((v) => v[1])), bot = Math.max(...vs.map((v) => v[1] + v[3]));
+  const gap = (a: any, b: any) => (a && b ? Math.max(0, Math.min(200, b[1] - (a[1] + a[3]))) : 0);
+  return {
+    t: Math.max(0, top - sv[1]) + (withAbove ? gap(at(srcs[si - 1]), sv) : 0),
+    b: Math.max(0, sv[1] + sv[3] - bot) + (withBelow ? gap(sv, at(srcs[si + 1])) : 0),
+  };
+}
+
 /** A multi-card slider → the builder's carousel (a track of cards that slides by arrows/swipe):
  *  every card kept, each `relSlideWidth` % of the window wide per breakpoint as measured, so the
  *  same number of cards shows on desktop, tablet and phone. */
@@ -2039,9 +2056,9 @@ function swipeAt(n: any, c: Ctx, bp: string): boolean {
   if (kids.length < 2) return false;
   const top = Math.min(...kids.map((v) => v[1]));
   // (Past the row's edge, or past the screen's: the row may be the whole scrolled track; a tab
-  // strip that runs off the screen scrolls there too.)
+  // strip that runs off the screen scrolls there too, as does any row wider than the screen.)
   const edge = Math.min(row[0] + row[2], PROBE_WIDTHS[bp]);
-  return kids.every((v) => Math.abs(v[1] - top) <= 4) && (kids.some((v) => v[0] >= edge - 2) || (kids.length >= 3 && kids.some((v) => v[0] + v[2] > PROBE_WIDTHS[bp] + 2)));
+  return kids.every((v) => Math.abs(v[1] - top) <= 4) && (kids.some((v) => v[0] >= edge - 2) || ((kids.length >= 3 || row[0] + row[2] > PROBE_WIDTHS[bp] + 2) && kids.some((v) => v[0] + v[2] > PROBE_WIDTHS[bp] + 2)));
 }
 /** A swiped card at bp: its measured width (px), and its fixed heights scaled to its measured height. */
 function swipeCard(sp: any, k: any, c: Ctx, bp: string) {
@@ -2260,16 +2277,35 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
       rowGap: content?.k === "group" && content.dir === "col" ? Math.min(content.gap ?? 16, 160) : undefined,
       autoRows: true,
     });
-    // Desktop spacing is roomier than a phone's: the spacer rows shrink to ¾ on tablet, ½ on phone.
+    // Desktop spacing is roomier than a phone's: the spacer rows take the space the source measured
+    // there (its content's first/last edge in the band, plus the gap to the next band); unmeasured,
+    // they shrink to ¾ on tablet, ½ on phone.
     const rows = section.runtime?.config?.rows;
     const spacers = [padTop > 0 ? 0 : -1, padBottom > 0 ? (rows?.length ?? 0) - 1 : -1].filter((i) => i >= 0);
-    if (Array.isArray(rows) && spacers.length && Math.max(padTop, padBottom) > 24) {
+    if (Array.isArray(rows) && spacers.length) {
       const rs = (section.runtime.responsive = { ...(section.runtime.responsive || {}) });
-      for (const [bp, f] of [["bp3", 0.75], ["bp4", 0.5]] as const) {
-        const scaled = rows.map((r: any, i: number) => (spacers.includes(i) ? { ...r, min: { ...r.min, absValue: Math.round(r.min.absValue * f) } } : r));
+      for (const [bp, f] of [["bp2", 1], ["bp3", 0.75], ["bp4", 0.5]] as const) {
+        const m = bandPads(srcs, si, geo, c, bp, gapTop[si] > 0, gapBot[si] > 0);
+        if (!m && (bp === "bp2" || Math.max(padTop, padBottom) <= 24)) continue;
+        const at = (i: number) => (m ? clampPad(i === 0 ? m.t : m.b) : Math.round(rows[i].min.absValue * f));
+        const scaled = rows.map((r: any, i: number) => (spacers.includes(i) ? { ...r, min: { ...r.min, absValue: at(i) } } : r));
         rs[bp] = { ...(rs[bp] || {}), config: { ...(rs[bp]?.config || {}), rows: scaled } };
       }
     }
+    // The gap between the band's stacked blocks as measured there (the median of neighbours').
+    const baseGap = section.runtime?.config?.rowGap;
+    if (typeof baseGap === "number" && geo.length >= 2)
+      for (const bp of ["bp2", "bp3", "bp4"]) {
+        const vw = c.view?.[bp] || {};
+        const vs = geo.map((n: any) => parts(n).map((p: any) => p.key && vw[p.key]).find((v: any) => Array.isArray(v) && v[3] > 0)).filter(Boolean).sort((a: any, b: any) => a[1] - b[1]);
+        if (vs.length !== geo.length) continue;
+        const gs = vs.slice(1).map((v: any, i: number) => v[1] - (vs[i][1] + vs[i][3])).filter((g: number) => g >= 0).sort((a: number, b: number) => a - b);
+        if (gs.length < geo.length - 1) continue;
+        const g = Math.min(160, Math.round(gs[Math.floor(gs.length / 2)]));
+        if (Math.abs(g - baseGap) <= 4) continue;
+        const rs = (section.runtime.responsive = { ...(section.runtime.responsive || {}) });
+        rs[bp] = { ...(rs[bp] || {}), config: { ...(rs[bp]?.config || {}), rowGap: g } };
+      }
     // A header pinned to the top in the source: the section's own sticky position (native setting).
     if (s.sticky && s.y <= 8 && !sections.some((x: any) => x.runtime?.config?.position === "sticky")) {
       section.runtime.config = { ...(section.runtime.config || {}), position: "sticky", stickyPosition: "autotop", stickyTop: 0 };
