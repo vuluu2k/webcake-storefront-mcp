@@ -2061,12 +2061,34 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       const flip = kids.length === ks.length && !ks.some((k: any) => k.mobileOnly) ? lineAt(ks, c) : undefined;
       if (flip)
         return { type: "container", layout: "row", hug: true, columnGap: flip.gap, rowGap: Math.min(n.gap ?? 16, 160), collapse: flip.collapse, children: kids, ...(padded ? { opts: { style: { padding: css(ins) } } } : {}) };
-      return { type: "container", rowGap: Math.min(n.gap ?? 16, 160), autoRows: true, children: kids, ...(padded ? { pad: ins, opts: { style: { padding: css(ins) } } } : {}) };
+      const gaps = kids.length === ks.length ? hiddenGaps(ks, c, Math.min(n.gap ?? 16, 160)) : undefined;
+      const opts = { ...(padded ? { style: { padding: css(ins) } } : {}), ...(gaps ? { responsive: gaps } : {}) };
+      return { type: "container", rowGap: Math.min(n.gap ?? 16, 160), autoRows: true, children: kids, ...(padded ? { pad: ins } : {}), ...(Object.keys(opts).length ? { opts } : {}) };
     }
     default:
       note(c, `unmapped ${n.k}`);
       return null;
   }
+}
+
+/** A stack whose pieces some width hides (display:none) keeps their empty grid rows there, and
+ *  every gap between them: the gap there is what the shown pieces leave, spread over all the gaps
+ *  (none when one piece shows). */
+function hiddenGaps(ks: any[], c: Ctx, base: number): Record<string, any> | undefined {
+  const out: Record<string, any> = {};
+  for (const bp of VIEW_BPS) {
+    const vw = c.view?.[bp] || {};
+    const vs = ks.map((k) => (k.key ? vw[k.key] : undefined));
+    const shown = vs.filter((v) => Array.isArray(v) && v[3] > 0) as number[][];
+    // (Layers cascade: a width that shows them all again takes the gap back.)
+    if (!vs.some((v) => v === 0) || shown.length !== vs.filter((v) => v !== 0).length) {
+      if (Object.keys(out).length) out[bp] = { config: { rowGap: base } };
+      continue;
+    }
+    const free = shown.length < 2 ? 0 : shown[shown.length - 1][1] + shown[shown.length - 1][3] - shown[0][1] - shown.reduce((t, v) => t + v[3], 0);
+    out[bp] = { config: { rowGap: Math.max(0, Math.min(160, Math.round(free / (ks.length - 1)))) } };
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** The pieces of a stack, measured side by side on one line (same top, left to right, within

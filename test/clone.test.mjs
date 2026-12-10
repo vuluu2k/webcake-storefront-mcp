@@ -614,6 +614,25 @@ test("clone: hàng tab hẹp hơn hàng ở tablet (căn giữa dưới tiêu đ
   assert.ok(row.bp3.config.relWidth > 40 && row.bp3.config.relWidth < 50, `as wide as the line there: ${row.bp3.config.relWidth}%`);
 });
 
+test("clone: cột có phần bị ẩn ở phone không giữ khoảng cách desktop quanh hàng trống", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const snap = {
+    url: "https://example.com/", viewport: { w: 1440, h: 900 }, pageBg: "rgb(255, 255, 255)", textTotal: 30,
+    sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 400, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 },
+      content: { k: "group", dir: "col", gap: 24, x: 60, y: 0, w: 400, h: 400, kids: [T(60, 0, 400, 36, "Ảnh"),
+        { k: "group", dir: "col", key: "0/0", gap: 138, x: 60, y: 60, w: 400, h: 300, kids: [T(60, 60, 400, 60, "Khám phá", { key: "0/0/0" }), T(60, 258, 400, 40, "Mô tả dài", { key: "0/0/1" }), T(60, 436, 400, 24, "Xem thêm", { key: "0/0/2" })] }] } }],
+    probes: {
+      bp3: { width: 768, view: { "0/0/0": [16, 500, 300, 40, 28], "0/0/1": [16, 560, 300, 40, 14], "0/0/2": [16, 620, 300, 24, 14] } },
+      bp4: { width: 390, view: { "0/0/0": [16, 500, 300, 36, 28], "0/0/1": 0, "0/0/2": [16, 556, 300, 24, 14] } },
+    },
+  };
+  const { source } = snapshotToSource(snap);
+  finalizeForRender(source);
+  const col = source.sections[0].children[1];
+  assert.equal(col.bp1.config.rowGap, 138);
+  assert.equal(col.bp4.config.rowGap, 10, "the 20px the phone leaves between the shown pieces, over both gaps");
+});
+
 test("clone: lưới CSS gốc — ảnh + chữ chồng cùng ô, khoảng trống space-between thành cột fr, nhãn + mũi tên một dòng, hàng thẳng cột thành một lưới", async () => {
   const { finalizeForRender } = await import("../dist/builder/page.js");
   const pic = { k: "image", key: "0/1/0", x: 0, y: 100, w: 720, h: 448, src: "https://example.com/banner.jpg", fit: "cover" };
