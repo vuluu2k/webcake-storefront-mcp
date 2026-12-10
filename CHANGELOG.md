@@ -5,6 +5,14 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.7] - 2026-12-10
+
+### Fixed
+- `clone_page` now turns an icon drawn by a `::before`/`::after` pseudo-element background image (e.g. the store, account, and cart icons sitting above their label) into its own picture, placed where the pseudo-element sits, instead of dropping it.
+- `clone_page`'s search-icon folding now also recognizes a magnifying glass drawn as a plain painted box with a CSS background image, not only an `icon`/`image` node, and folds it into the `input-search` element's own icon setting.
+- `clone_page` now sizes a section's top/bottom spacer rows and the gap between its stacked blocks, at each breakpoint, from what the source actually measures there instead of always scaling desktop spacing down to ¾ on tablet and ½ on phone.
+- `clone_page`'s horizontal-swipe-row detection now also fires when the row itself measures wider than the screen at a breakpoint, not only when three or more of its children run past the row's edge.
+
 ## [2.17.6] - 2026-12-10
 
 ### Fixed

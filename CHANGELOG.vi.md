@@ -5,6 +5,14 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.17.7] - 2026-12-10
+
+### Fixed
+- `clone_page` nay biến một icon được vẽ bằng ảnh nền trên pseudo-element `::before`/`::after` (ví dụ icon cửa hàng, tài khoản, giỏ hàng nằm trên nhãn chữ của nó) thành một ảnh riêng, đặt đúng vị trí pseudo-element đó, thay vì bỏ mất nó.
+- Việc gộp icon kính lúp của `clone_page` nay cũng nhận diện kính lúp được vẽ bằng một hộp trơn có ảnh nền CSS, không chỉ riêng node `icon`/`image`, và gộp nó vào đúng thiết lập icon của phần tử `input-search`.
+- `clone_page` nay đặt kích thước hàng đệm trên/dưới của section và khoảng cách giữa các khối xếp chồng trong section, ở từng breakpoint, theo đúng số đo thực tế của trang gốc tại đó, thay vì luôn co khoảng cách desktop về ¾ trên tablet và ½ trên điện thoại.
+- Việc nhận diện hàng vuốt ngang của `clone_page` nay cũng kích hoạt khi chính hàng đó rộng hơn màn hình ở một breakpoint, không chỉ khi có từ ba phần tử con trở lên chạy tràn qua mép hàng.
+
 ## [2.17.6] - 2026-12-10
 
 ### Fixed
