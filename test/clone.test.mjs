@@ -550,6 +550,27 @@ test("clone: thanh mỏng giữ chiều cao đo được, chữ menu căn giữa
   assert.ok(all.every((n) => n.specials && typeof n.specials === "object"));
 });
 
+test("clone: ảnh nền banner không đo được ở tablet/phone — lấy chiều cao, ảnh và chỗ chữ của khung banner", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  // The picture's own key is not found at 768 (a slider re-renders its wrappers there); the box's is.
+  const pic = { k: "image", key: "0/0/1/0", x: 0, y: 0, w: 1440, h: 510, src: "https://example.com/desktop.webp", fit: "fill" };
+  const caption = { k: "group", dir: "col", gap: 16, x: 75, y: 214, w: 400, h: 146, kids: [T(75, 214, 400, 48, "Đồ mặc nhà", { key: "0/0/0/0" }), T(75, 278, 400, 82, "Mềm mại, an toàn cho cả nhà", { key: "0/0/0/1" })] };
+  const snap = {
+    url: "https://example.com/", viewport: { w: 1440, h: 900 }, pageBg: "rgb(255, 255, 255)", textTotal: 40,
+    sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 510, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 },
+      content: { k: "box", key: "0/0", layer: true, back: pic, x: 0, y: 0, w: 1440, h: 510, style: { bgImage: pic.src }, pad: { t: 214, r: 965, b: 150, l: 75 }, content: caption } }],
+    probes: { bp3: { width: 768, view: { "0/0": [0, 0, 768, 1024, 14, "https://example.com/mobile.webp"], "0/0/0/0": [20, 913, 300, 32, 24], "0/0/0/1": [20, 953, 500, 41, 14] } } },
+  };
+  const { source } = snapshotToSource(snap);
+  finalizeForRender(source);
+  const ov = source.sections[0].children[0];
+  const img = ov.children.find((k) => k.type === "image");
+  assert.equal(img.bp3.style.height, 1024, "the tablet banner is as tall as its box there");
+  assert.equal(img.bp3.config.src, "https://example.com/mobile.webp", "the portrait picture shown there");
+  const cap = ov.children.find((k) => k.type === "container");
+  assert.deepEqual(cap.bp3.config.constraintY, ["bottom"], "the caption sits at the bottom there, as measured");
+});
+
 test("clone: lưới CSS gốc — ảnh + chữ chồng cùng ô, khoảng trống space-between thành cột fr, nhãn + mũi tên một dòng, hàng thẳng cột thành một lưới", async () => {
   const { finalizeForRender } = await import("../dist/builder/page.js");
   const pic = { k: "image", key: "0/1/0", x: 0, y: 100, w: 720, h: 448, src: "https://example.com/banner.jpg", fit: "cover" };

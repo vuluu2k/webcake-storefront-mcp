@@ -873,7 +873,11 @@ export function probeView(nodes: Record<string, string>): Record<string, any> {
     const r = el.getBoundingClientRect();
     out[key] = [Math.round(r.left + window.scrollX), Math.round(r.top + window.scrollY), Math.round(r.width), Math.round(r.height), Math.round(parseFloat(s.fontSize) || 0)];
     // The picture the browser chose here (<picture> / srcset art direction: a portrait mobile crop).
-    const img = el.tagName === "IMG" ? el : el.tagName === "PICTURE" ? el.querySelector("img") : null;
+    // (A banner box's own picture too, when it fills the box: its key may not be found here — a
+    // slider re-renders the picture's wrappers at this width — while the box's still is.)
+    let img = el.tagName === "IMG" ? el : el.querySelector("img");
+    const ir = img && img !== el && el.tagName !== "PICTURE" ? img.getBoundingClientRect() : null;
+    if (ir && (Math.abs(ir.width - r.width) > 4 || Math.abs(ir.height - r.height) > 4)) img = null;
     if (img && /^https?:/.test(img.currentSrc || "")) out[key].push(img.currentSrc);
   }
   return out;
@@ -1534,6 +1538,10 @@ function overlay(n: any, c: Ctx, area?: Area): any {
   const under: any[] = [];
   const stretch = (sp: any) => ({ ...sp, opts: { ...sp.opts, align: undefined, config: { ...(sp.opts?.config || {}), constraintX: ["left", "right"], constraintY: ["top", "bottom"], leftUnit: "%", relLeft: 0, rightUnit: "%", relRight: 0, absBottom: 0 }, style: { ...(sp.opts?.style || {}), top: 0 } } });
   // The picture keeps the cell's measured height (per probed width), cropped like the source.
+  // A picture whose own key went unmeasured at the narrower widths (re-rendered there) takes its
+  // box's: the box it fills is as tall there, and holds the picture shown there.
+  const probed = (k: any) => k && VIEW_BPS.some((bp) => c.view?.[bp]?.[k] !== undefined);
+  const own = (b: any, box: any) => (probed(b.key) || !probed(box.key) ? b : { ...b, key: box.key });
   const cover = (b: any) => {
     const sp = spec({ ...b, cover: true }, c, cell);
     if (!sp) return sp;
@@ -1542,12 +1550,13 @@ function overlay(n: any, c: Ctx, area?: Area): any {
     o.style = { ...(o.style || {}), height: b.h, objectFit: b.fit && b.fit !== "fill" ? b.fit : "cover" };
     return sp;
   };
-  const pic = n.back?.k === "image" ? cover(n.back) : null;
+  const back = n.back ? own(n.back, n) : n.back;
+  const pic = back?.k === "image" ? cover(back) : null;
   if (pic) under.push(pic);
   let top = n.content;
   for (; top?.layer && same(top); top = top.content) {
     // A scrim / a second picture as big as the cell: one more layer of the same cell.
-    if (top.back?.k === "image") under.push(cover(top.back));
+    if (top.back?.k === "image") under.push(cover(own(top.back, top)));
     else under.push(stretch({ type: "rectangle", opts: { style: { ...bgStyle(top.style), height: top.h } } }));
   }
   const cap = top ? spec(top, c, cell) : null;
@@ -1561,7 +1570,7 @@ function overlay(n: any, c: Ctx, area?: Area): any {
     o.config = { ...(o.config || {}), ...Object.fromEntries(Object.entries(base.config).filter(([, x]) => x !== undefined)) };
     o.style = { ...(o.style || {}), ...base.style };
     // At tablet/phone width the source may move or widen the caption (a full-width block on phones).
-    const ref = n.back?.key || n.key;
+    const ref = back?.key || n.key;
     for (const bp of VIEW_BPS) {
       const v = ref ? c.view?.[bp]?.[ref] : undefined;
       const b = probedBox(top, c, bp);
