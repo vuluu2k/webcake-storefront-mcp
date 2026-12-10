@@ -5,6 +5,22 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.19.1] - 2026-12-10
+
+### Added
+- Thêm tool `audit_page`: kiểm tra bố cục hỏng trên bất kỳ trang nào (không chỉ bản clone) ở 1440/768/390 px — trang cuộn ngang (overflow_x), phần tử bị cắt tại mép màn hình (off_screen), chữ bị khung cắt hoặc rút ngắn bằng "…" (text_clipped / text_ellipsis), chữ đè lên nhau (text_overlap), ảnh hỏng hoặc bị kéo méo (image_broken / image_distorted), section rỗng cao (empty_section), và trên điện thoại, chữ dưới 12px (small_text) và vùng bấm dưới 32px (tap_target) — trả về điểm 0-100 theo từng bề rộng kèm gợi ý nhất quán thiết kế (cỡ chữ, màu chữ, lề section, dòng quá dài).
+- `review_clone` nay so thêm màu nền phía sau mỗi khối chữ và các ảnh lớn của mỗi section giữa trang gốc và bản clone, và báo lỗi bố cục chỉ có ở bản clone (cùng các loại lỗi của `audit_page`), trừ tối đa 15 điểm cho lỗi mà trang gốc không có; điểm số nay chỉ tính trên phần đo được (trang giống hệt vẫn đạt 100).
+
+### Fixed
+- `clone_page` nay chờ trang ổn định (chiều cao và chữ không đổi trong 1 giây) sau mỗi lượt cuộn, và cuộn lại nếu trang còn đang đổi, nên dải nạp chậm không còn bị chụp khi còn là khung trống.
+- `clone_page` nay cuộn tới đúng đáy thật của trang và chờ trang dài thêm, nên chân trang nạp lười không còn bị mất.
+- `clone_page` nay đo ảnh nền của banner theo khung của chính banner đó ở tablet/phone khi hộp đo của ảnh không đo được ở đó (ví dụ nằm trong slider bị dựng lại), thay vì giữ chiều cao desktop và đặt sai chỗ chữ caption.
+- `clone_page` nay tách một dải chỉ hiện trên tablet/phone (ví dụ chân trang dạng accordion chỉ dành cho điện thoại) thành section riêng, ẩn ở desktop và đặt giữa các section khác theo vị trí đo được ở điện thoại, thay vì làm mất nó.
+- `clone_page` nay biến một nhóm cột xếp chồng ở desktop nhưng đo được là một hàng ở breakpoint hẹp hơn (ví dụ danh sách bộ sưu tập thành dải tab) thành hàng ở breakpoint đó, thay vì luôn giữ nó là cột.
+- `clone_page` nay đặt kích thước và căn chỉnh hàng nút/tab hẹp hơn hàng chứa nó ở tablet/phone theo đúng bề rộng và vị trí đo được, thay vì để nó giãn lấp đầy hàng hoặc dồn về mép trái.
+- `clone_page` nay gán cho section chỉ hiện trên điện thoại màu nền (hoặc gradient) của dải bên cạnh nó trong cùng wrapper, thay vì để nó không có nền và chữ trắng trên nền trắng.
+- `clone_page` nay chia khoảng rowGap quanh một hàng lưới trống do cột bị ẩn để lại cho các cột còn hiện ở bề rộng đó (bằng 0 khi chỉ còn một cột), thay vì luôn giữ khoảng cách gốc desktop.
+
 ## [2.19.0] - 2026-12-10
 
 ### Added

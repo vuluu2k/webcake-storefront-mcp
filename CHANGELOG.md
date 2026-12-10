@@ -5,6 +5,22 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.19.1] - 2026-12-10
+
+### Added
+- New `audit_page` tool: checks any page (not just a clone) for broken layout at 1440/768/390 px — sideways scroll (overflow_x), elements cut off at a screen edge (off_screen), text clipped by its box or truncated with "…" (text_clipped / text_ellipsis), overlapping text (text_overlap), broken or stretched images (image_broken / image_distorted), tall empty sections (empty_section), and on phone, text under 12px (small_text) and tap targets under 32px (tap_target) — and returns a 0-100 score per width plus design hints (type scale, text colours, section padding, long lines).
+- `review_clone` now also compares the background behind each text block and each section's large pictures between source and clone, and reports clone-only layout breakage (the same issue kinds as `audit_page`), docking up to 15 points for issues the source page does not have; the score now counts only what could be measured (an identical page still scores 100).
+
+### Fixed
+- `clone_page` now waits for the page to stop changing (height and text steady for one second) after every scroll step, and scrolls again if it is still settling, so a slow-loading band is no longer captured while still an empty placeholder.
+- `clone_page` now scrolls all the way to the page's true bottom and waits for the page to grow, so a lazily-loaded footer is no longer missed.
+- `clone_page` now measures a banner's background image against the banner frame's own box at tablet/phone when the image's own box can't be measured there (e.g. inside a slider that gets rebuilt), instead of keeping the desktop height and misplacing the caption text.
+- `clone_page` now splits off a band that is visible only on tablet/phone (e.g. a mobile-only footer accordion) into its own section, hidden on desktop and placed among the other sections by where it measures on phone, instead of losing it.
+- `clone_page` now turns a column group that stacks on desktop but measures as a single row at a narrower breakpoint (e.g. a collection list becoming a tab strip) into a row at that breakpoint, instead of always keeping it a column.
+- `clone_page` now sizes and aligns a button/tab row that is narrower than its row at tablet/phone to its measured width and position, instead of letting it stretch to fill the row or shift to the left edge.
+- `clone_page` now gives a section that is visible only on phone the background (or gradient) of the band next to it in the same wrapper, instead of leaving it with no background and white-on-white text.
+- `clone_page` now distributes the row-gap around an empty grid row left by a hidden column across the columns still visible at that width (zero when only one remains), instead of always keeping the desktop gap.
+
 ## [2.19.0] - 2026-12-10
 
 ### Added
