@@ -322,7 +322,7 @@ export async function captureInPage(opts: any = {}): Promise<any> {
     if (!t || t.length > 60 || t.includes("\n")) return false;
     if (el.tagName === "BUTTON" || el.getAttribute("role") === "button") return true;
     const b = boxStyle(s);
-    return el.tagName === "A" && (!!b.bg || !!b.gradient || !!b.border) && px(s.paddingLeft) + px(s.paddingRight) >= 12;
+    return el.tagName !== "BUTTON" && (!!b.bg || !!b.gradient || !!b.border) && px(s.paddingLeft) + px(s.paddingRight) >= 12;
   };
 
   const form = (el: any, r: any, s: any) => {
@@ -535,12 +535,22 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       skip("field outside a form");
       return null;
     }
-    if ((t === "A" || t === "BUTTON" || el.getAttribute("role") === "button") && isButton(he, s)) {
+    // (Or a painted <div class="btn"> that holds just its label: a button the site wires up in script.)
+    const btnClass = /(^|\s)(btn|button)(-(?!wrap|group|row|list|container|box|area)[\w-]+)?(\s|$)/i.test(String(el.className || "")) && el.children.length <= 2 && !el.querySelector("a,button,input,img");
+    if ((t === "A" || t === "BUTTON" || el.getAttribute("role") === "button" || btnClass) && isButton(he, s)) {
       const href = el.getAttribute("href");
       return { k: "button", ...r, text: he.innerText.trim(), href: href ? abs(href) : undefined, style: { ...boxStyle(s), ...textStyle(s), padX: px(s.paddingLeft) } };
     }
     const b = boxStyle(s);
     if (textLeaf(el)) {
+      // Outline-only decoration (no fill, a stroke at a few % opacity) is invisible, yet its box
+      // (often rotated, thousands of px tall) would push the real content aside.
+      const faint = (c: string) => clear(c) || +(/rgba\([^)]*,\s*([\d.]+)\)$/.exec(c)?.[1] ?? 1) < 0.15;
+      if (!painted(b) && clear((s as any).webkitTextFillColor || s.color) && !/text/.test((s as any).webkitBackgroundClip || s.backgroundClip || "")
+        && (!(parseFloat((s as any).webkitTextStrokeWidth) > 0) || faint((s as any).webkitTextStrokeColor))) {
+        skip("invisible decorative text (no fill, faint outline)");
+        return null;
+      }
       const href = t === "A" ? el.getAttribute("href") : null;
       // A whole-text link (menu item, footer link) → plain text + a click event, so it keeps
       // its own colour (rich-text <a> is forced blue/underlined by the storefront's .ql-editor a).
@@ -625,9 +635,13 @@ export async function captureInPage(opts: any = {}): Promise<any> {
       const kids = arr(b.children).flatMap((k) => expand(k)).filter((k) => !rail(k));
       const bs = boxStyle(cs(b));
       const leaf = /^(IMG|PICTURE|SVG|VIDEO|IFRAME|FORM|HR)$/i.test(b.tagName) || textLeaf(b);
-      // Fixed bars (a pinned header) overlap the flow: they are their own band, not layout.
-      const flow = kids.filter((k) => cs(k).position !== "fixed");
-      const wrapper = !leaf && (kids.length === 1 ? !painted(bs) || rb.height > window.innerHeight * 1.5 : kids.length > 1 && rb.height > window.innerHeight * 1.2 && stacked(flow));
+      // Fixed bars (a pinned header) overlap the flow: they are their own band, not layout. So does
+      // whatever sits in a fixed layer (a cookie card inside a zero-height fixed wrapper).
+      const flow = kids.filter((k) => !fixedOf(k) || fixedOf(k) === fixedOf(b));
+      // (A short band around one narrow piece — a "see the collection" button below a block — stays
+      // the band: the piece alone would become a section painted edge to edge in its colour.)
+      const narrow = (k: any) => k.getBoundingClientRect().width < rb.width * 0.6 && painted(boxStyle(cs(k)));
+      const wrapper = !leaf && (kids.length === 1 ? (!painted(bs) && !narrow(kids[0])) || rb.height > window.innerHeight * 1.5 : kids.length > 1 && rb.height > window.innerHeight * 1.2 && stacked(flow));
       if (wrapper) {
         const bg = painted(bs) ? bs : inherited.get(b);
         for (const k of kids) if (bg && !inherited.has(k)) inherited.set(k, bg);
@@ -1033,6 +1047,15 @@ function viewLayers(n: any, c: Ctx) {
     if (now !== hidden) set(bp, "config", "isHidden", (hidden = now));
     if (!Array.isArray(v) || v.length < 5) continue;
     if ((n.k === "text" || n.k === "button") && fs && v[4] && v[4] !== fs) set(bp, "style", "fontSize", `${(fs = v[4])}px`);
+    // A tab / pill the source slims down there (less padding): its width there, the words centred.
+    // (Only narrower: a button the phone stretches full width stays fluid, never a px wider than a small phone.)
+    if (n.k === "button" && v[2] > 0 && w - v[2] > Math.max(8, w * 0.2)) {
+      const pad = Math.max(0, Math.round((v[2] - (n.w - 2 * (n.style?.padX || 0))) / 2));
+      set(bp, "config", "widthUnit", "px");
+      set(bp, "style", "width", (w = v[2]));
+      set(bp, "style", "paddingLeft", `${pad}px`);
+      set(bp, "style", "paddingRight", `${pad}px`);
+    }
     // Cascades down like every layer: compared with the ratio the wider breakpoint left in force.
     if (n.k === "image" && v[2] > 0 && v[3] > 0 && Math.abs(v[2] / v[3] - ar) > ar * 0.05) set(bp, "style", "aspectRatio", `${v[2]} / ${v[3]}`), (ar = v[2] / v[3]);
     if (n.k === "image" && (n.cover || v[2] >= PROBE_WIDTHS[bp] * 0.9) && v[3] > 0 && Math.abs(v[3] - h) > 4) set(bp, "style", "height", (h = v[3]));
@@ -1296,7 +1319,10 @@ function productList(n: any, c: Ctx): any {
   const ps = parts(card).sort((a, b) => a.y - b.y || a.x - b.x);
   const pic = ps.filter((p) => p.k === "image" || p.style?.bgImage).sort((a, b) => b.w * b.h - a.w * a.h)[0];
   const price = ps.find((p) => p.k === "text" && PRICE.test(p.text || "") && !struck(p));
-  const name = ps.find((p) => p.k === "text" && p !== price && !PRICE.test(p.text || "") && String(p.text || "").trim().length >= 3);
+  // A text laid over the picture is a badge ("NEW", a voucher strip), not the name.
+  const named = (p: any) => p.k === "text" && p !== price && !PRICE.test(p.text || "") && String(p.text || "").trim().length >= 3;
+  const over = (p: any) => !!pic && p.x >= pic.x - 2 && p.y >= pic.y - 2 && p.x + p.w <= pic.x + pic.w + 2 && p.y + p.h <= pic.y + pic.h + 2;
+  const name = ps.find((p) => named(p) && !over(p)) || ps.find(named);
   const font = (st: any, pre: string) => ({
     ...(st?.color ? { [`${pre}Color`]: st.color } : {}),
     ...(st?.fontSize ? { [`${pre}FontSize`]: st.fontSize } : {}),
@@ -1831,9 +1857,14 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         // In a content-sized column a piece sizes to its content: a text to its words (the factory
         // default is 230px), a group without its % share (a % of a max-content track shrinks the
         // box below its content, which then spills out of the row).
-        keep.forEach(([k], i) => {
+        keep.forEach(([k, , src], i) => {
           if (!(cluster || spread || colWidths[i].unit === "max-c")) return;
-          if (k.type === "text") k.opts = { ...k.opts, config: { ...(k.opts.config || {}), widthUnit: "auto" } };
+          // (On its own side of the cell, as its words were: where the row wraps on a phone the cell
+          // is the whole line, and a content-sized text would otherwise centre in it.)
+          const ta = src?.style?.textAlign;
+          // (Only a row that sits at the left of its area: a centred cluster — a footer line — stays centred.)
+          const side = ta === "center" || alignIn(span, area) !== "left" ? undefined : /right|end/.test(ta || "") ? ["right"] : ["left"];
+          if (k.type === "text") k.opts = { ...k.opts, config: { ...(side && !k.opts.config?.constraintX ? { constraintX: side } : {}), ...(k.opts.config || {}), widthUnit: "auto" } };
           else if (k.opts?.config?.widthUnit === "%") {
             const { relWidth, ...cfg } = k.opts.config;
             k.opts = { ...k.opts, config: { ...cfg, widthUnit: "auto" } };
@@ -1882,7 +1913,7 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         // Cards the source lines up past the row's right edge on tablet/phone (a swipe row there):
         // one sideways-scrolling line at those widths, each card at its measured size, instead of
         // one card per line (four cards stacked a phone screen tall each).
-        const swipe = tiles || n.slider ? [] : (["bp3", "bp4"] as const).filter((bp) => swipeAt(n, c, bp));
+        const swipe = scroll ? [] : (["bp3", "bp4"] as const).filter((bp) => swipeAt(n, c, bp));
         for (const bp of swipe) {
           measured[bp] = n2;
           for (const [sp, , k] of keep) swipeCard(sp, k, c, bp);
@@ -1903,6 +1934,17 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         const lead = keep.length >= 3 && keep[0][2]?.k === "text" && (keep[0][2].style?.fontSize || 0) >= 20 && keep.slice(1).every(([, , k]) => k && hugs(k)) && !(n.key && c.columns?.bp4?.[n.key]);
         // (Two per line below the heading: the phone may show a link of its own beside the tabs.)
         if (lead) collapse = { ...(collapse || {}), bp4: 2 };
+        // Where the source keeps every piece on one line at a narrower width, the pieces share it as
+        // measured there (a heading beside "see all": the desktop's free space no longer goes to the link).
+        const colWidthsBp: Record<string, any[]> = {};
+        if (!cluster && !tiles)
+          for (const bp of ["bp2", "bp3", "bp4"]) {
+            if (swipe.includes(bp as any) || ((bp === "bp2" ? collapse?.bp2 ?? n2 : collapse?.[bp]) ?? 0) < n2) continue;
+            // (The cell's own box only: a part inside it — an icon — is not the cell's width.)
+            const vs = keep.map(([, , k]) => k && !k.mobileOnly && k.key && (c.view?.[bp]?.[k.key] as number[] | undefined));
+            if (!vs.every((v) => v && v[2] > 0) || Math.max(...vs.map((v) => v![1])) >= Math.min(...vs.map((v) => v![1] + v![3]))) continue;
+            colWidthsBp[bp] = vs.map((v) => ({ unit: "fr", value: Math.max(1, Math.round(v![2])) }));
+          }
         // Small pieces hug their content; their row keeps its desktop share only on desktop.
         const rowShare = share(span, area);
         const bp = (g: number) => ({ ...((small || tiles) && rowShare ? { relWidth: 100 } : {}), ...(gap > g ? { columnGap: g } : {}) });
@@ -1914,7 +1956,7 @@ function specOf(n: any, c: Ctx, area?: Area): any {
         // (Only edge to edge: in the centred content column the column's margin already is that inset.)
         const insetPad = c.bleed && !rowShare && inL > 4 && inR > 4 && Math.max(inL, inR) <= n.w * 0.2 ? { l: inL, r: inR } : undefined;
         return {
-          type: "container", layout: "row", ...(insetPad ? { inset: insetPad } : {}), columnGap: gap, colWidths, ...(cluster ? { hug: true } : {}), ...(lead ? { lead: true } : {}), ...(collapse ? { collapse } : {}),
+          type: "container", layout: "row", ...(insetPad ? { inset: insetPad } : {}), columnGap: gap, colWidths, ...(cluster ? { hug: true } : {}), ...(lead ? { lead: true } : {}), ...(collapse ? { collapse } : {}), ...(Object.keys(colWidthsBp).length ? { colWidthsBp } : {}),
           ...(rowH > 0 && rowH <= ROW_MIN_MAX ? { rowMin: rowH, rowMinBp: rowMinAt(n, c, rowH) } : {}),
           children: keep.map(([k]) => k), opts: {
             align: alignIn(span, area), config: rowShare, ...(scrollCss ? { specials: { custom_css: scrollCss } } : {}),
@@ -1965,10 +2007,14 @@ function swipeAt(n: any, c: Ctx, bp: string): boolean {
   const vw = c.view?.[bp] || {};
   const row = n.key && vw?.[n.key];
   if (!Array.isArray(row)) return false;
-  const kids = Object.entries(vw).filter(([k, v]) => Array.isArray(v) && k.slice(0, k.lastIndexOf("/")) === n.key).map(([, v]) => v as number[]);
+  // Each child's own box there (a wrapper the capture folded away leaves only a deeper key).
+  const kids = (n.kids || []).map((k: any) => parts(k).map((p) => p.key && vw[p.key]).find(Array.isArray)).filter(Boolean) as number[][];
   if (kids.length < 2) return false;
   const top = Math.min(...kids.map((v) => v[1]));
-  return kids.every((v) => Math.abs(v[1] - top) <= 4) && kids.some((v) => v[0] >= row[0] + row[2] - 2);
+  // (Past the row's edge, or past the screen's: the row may be the whole scrolled track; a tab
+  // strip that runs off the screen scrolls there too.)
+  const edge = Math.min(row[0] + row[2], PROBE_WIDTHS[bp]);
+  return kids.every((v) => Math.abs(v[1] - top) <= 4) && (kids.some((v) => v[0] >= edge - 2) || (kids.length >= 3 && kids.some((v) => v[0] + v[2] > PROBE_WIDTHS[bp] + 2)));
 }
 /** A swiped card at bp: its measured width (px), and its fixed heights scaled to its measured height. */
 function swipeCard(sp: any, k: any, c: Ctx, bp: string) {

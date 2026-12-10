@@ -246,6 +246,8 @@ interface RowOpts {
   hug?: boolean;
   /** Minimum height (px) of the row while it stays one row (default 50): a 32px bar keeps 32px. */
   rowMin?: number;
+  /** Per-breakpoint column widths where the row still shows every cell on one line (as measured there). */
+  colWidthsBp?: Record<string, any[]>;
   /** Per-breakpoint override of rowMin (e.g. { bp3: 0, bp4: 0 } where the phone didn't measure the same height). */
   rowMinBp?: Record<string, number>;
   /** The first cell (a section heading before its tabs / "see all" link) takes a line of its own
@@ -272,7 +274,7 @@ export function rowChildren(container: any, children: any[], opts: RowOpts = {})
   const collapse = { ...ROW_COLLAPSE_DEFAULT, ...(opts.collapse || {}) };
   const columnGap = opts.columnGap ?? 24;
   const rowGap = opts.rowGap ?? 24;
-  const meta = { cols, count: children.length, collapse, columnGap, rowGap, ...(opts.hug ? { hug: true } : {}), ...(opts.rowMin != null ? { rowMin: Math.max(0, Math.round(opts.rowMin)) } : {}), ...(opts.rowMinBp ? { rowMinBp: opts.rowMinBp } : {}), ...(opts.lead ? { lead: true } : {}) };
+  const meta = { cols, count: children.length, collapse, columnGap, rowGap, ...(opts.hug ? { hug: true } : {}), ...(opts.rowMin != null ? { rowMin: Math.max(0, Math.round(opts.rowMin)) } : {}), ...(opts.rowMinBp ? { rowMinBp: opts.rowMinBp } : {}), ...(opts.lead ? { lead: true } : {}), ...(opts.colWidthsBp ? { colWidthsBp: opts.colWidthsBp } : {}) };
 
   container.runtime = container.runtime || {};
   container.runtime.config = {
@@ -429,6 +431,7 @@ export function buildFromSpec(spec: any) {
         rowMin: spec.rowMin,
         rowMinBp: spec.rowMinBp,
         lead: spec.lead,
+        colWidthsBp: spec.colWidthsBp,
       });
     } else {
       stackChildren(node, kids, { rowGap: spec.rowGap, autoRows: spec.autoRows });
@@ -1065,6 +1068,8 @@ function expandNodeToBreakpoints(node: any, site: Record<string, [number, number
         config.columns =
           k === 1 && (!rowMeta.hug || shares)
             ? [{ unit: "fr", value: 1 }]
+            : k === count && count === rowMeta.cols && rowMeta.colWidthsBp?.[bp]?.length === count
+            ? clone(rowMeta.colWidthsBp[bp])
             : k === count && base
             ? clone(count === rowMeta.cols ? base : shown.map((i: number) => base[i]))
             : Array.from({ length: k }, () => (rowMeta.hug ? { unit: "max-c" } : { unit: "fr", value: 1 }));

@@ -298,6 +298,8 @@ test("clone: danh sách sản phẩm (thẻ có ảnh + giá) → grid-product t
   const card = (i, row) => ({ k: "box", x: 60 + i * 340, y: 160 + row * 460, w: 320, h: 440, style: { bg: "rgb(250, 250, 250)", radius: 12 }, pad: {},
     content: { k: "group", dir: "col", gap: 8, x: 60 + i * 340, y: 160 + row * 460, w: 320, h: 440, kids: [
       { k: "image", x: 60 + i * 340, y: 160 + row * 460, w: 320, h: 400, src: `https://content.pancake.vn/test/p${i}.jpg` },
+      // a badge on the picture is not the product's name
+      T(68 + i * 340, 168 + row * 460, 40, 16, "NEW", { style: { fontSize: 12, color: "rgb(255, 255, 255)", textAlign: "start" } }),
       T(60 + i * 340, 568 + row * 460, 320, 20, `Áo thun ${i}`, { style: { fontSize: 15, color: "rgb(17, 17, 17)", textAlign: "center" } }),
       T(60 + i * 340, 592 + row * 460, 320, 20, "199.000₫", { style: { fontSize: 16, fontWeight: "700", color: "rgb(220, 38, 38)", textAlign: "center" } }),
     ] } });
@@ -742,4 +744,62 @@ test("clone: font không phải Google → font Google gần nhất; menu space-
   const later = snapshotToSource({ viewport: { w: 1440 }, sections: [{ k: "section", key: "0", x: 0, y: 0, w: 1440, h: 40, style: {}, content: btn(60, "0/0", "Nút khác cũng dài để xuống dòng") }] });
   const b = later.source.sections[0].children[0];
   assert.notEqual((b.runtime?.responsive?.bp4?.config || {}).widthUnit, "px");
+});
+
+test("clone: hàng đo được trên điện thoại — tiêu đề + 'xem tất cả' chia cột theo bề rộng đo ở đó; dải tab tràn màn hình → cuộn ngang; slider đủ thẻ trong khung vuốt trên điện thoại; nút thu gọn theo đo; chữ ôm nội dung bám trái", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const tab = (x, key, t) => ({ k: "box", key, x, y: 400, w: 103, h: 44, style: { bg: "rgb(255, 255, 255)", border: "1px solid rgb(51, 63, 72)" }, content: T(x + 20, 412, 63, 20, t, { key: `${key}/0` }) });
+  const bell = (x, key) => ({ k: "image", key, x, y: 600, w: 331, h: 497, src: `https://x.test/${key}.png` });
+  const snap = {
+    viewport: { w: 1440 }, pageBg: "rgb(255, 255, 255)",
+    sections: [
+      // heading 503px … "see all" 141px, 676px apart
+      { k: "section", key: "0", x: 60, y: 100, w: 1320, h: 76, style: {}, content: { k: "group", dir: "row", key: "0/0", x: 60, y: 100, w: 1320, h: 76, kids: [
+        T(60, 100, 503, 76, "Bộ sưu tập nổi bật", { key: "0/0/0", style: { fontSize: 55, color: "rgb(0, 0, 0)", textAlign: "start" } }),
+        { k: "group", dir: "row", key: "0/0/1", x: 1239, y: 131, w: 141, h: 24, kids: [T(1239, 131, 100, 24, "Xem tất cả", { key: "0/0/1/0" }), { k: "button", key: "0/0/1/1", x: 1349, y: 131, w: 31, h: 24, text: "→", style: { fontSize: 14, padX: 0 } }] },
+      ] } },
+      // five tabs; on the phone they slim down and run off the screen
+      { k: "section", key: "1", x: 60, y: 400, w: 1320, h: 44, style: {}, content: { k: "group", dir: "row", key: "1/0", gap: 8, x: 60, y: 400, w: 555, h: 44, kids: [0, 1, 2, 3, 4].map((i) => tab(60 + i * 111, `1/0/${i}`, ["Tất cả", "Nữ", "Nam", "Bé gái", "Bé trai"][i])) } },
+      // three vouchers that all show on desktop (slider 3 of 3), one + a peek on the phone;
+      // the capture folded each slide's wrappers away (only a deep key is left)
+      { k: "section", key: "2", x: 400, y: 600, w: 1000, h: 497, style: {}, content: { k: "group", dir: "row", key: "2/0", slider: 3, gap: 12, x: 400, y: 600, w: 1017, h: 497, kids: [bell(400, "2/0/0/0/0"), bell(743, "2/0/1/0/0"), bell(1086, "2/0/2/0/0")] } },
+      // a heading and its tabs, close together (a content-sized cluster)
+      { k: "section", key: "4", x: 60, y: 1300, w: 1320, h: 40, style: {}, content: { k: "group", dir: "row", key: "4/0", x: 60, y: 1300, w: 300, h: 40, kids: [T(60, 1300, 182, 40, "Mới về"), T(282, 1310, 77, 20, "Nam")] } },
+      // a pill button the phone slims from 160px to 90px
+      { k: "section", key: "3", x: 60, y: 1200, w: 1320, h: 48, style: {}, content: { k: "button", key: "3/0", x: 60, y: 1200, w: 160, h: 48, text: "Mua ngay", style: { fontSize: 14, padX: 40, bg: "rgb(0, 0, 0)" } } },
+    ],
+    probes: { bp4: {
+      columns: { "0/0": 2, "1/0": 5 },
+      view: {
+        "0/0": [20, 1597, 370, 37, 16], "0/0/0": [20, 1599, 221, 35, 24], "0/0/1": [288, 1597, 86, 33, 14],
+        "1/0": [0, 1622, 390, 44, 14], "1/0/0": [16, 1622, 86, 44, 14], "1/0/1": [108, 1622, 57, 44, 14], "1/0/2": [170, 1622, 69, 44, 14], "1/0/3": [246, 1622, 84, 44, 14], "1/0/4": [336, 1622, 92, 44, 14],
+        "2/0": [-521, 913, 350, 436, 14], "2/0/0/0/0": [-521, 913, 291, 436, 14], "2/0/1/0/0": [-221, 913, 291, 436, 14], "2/0/2/0/0": [80, 913, 291, 436, 14],
+        "3/0": [16, 2000, 90, 40, 14],
+      },
+    } },
+  };
+  const src = finalizeForRender(snapshotToSource(snap).source);
+  const [head, tabs, bells, cluster, buy] = src.sections;
+  // the heading keeps its one line on the phone: the columns share 370px as measured there (221 : 86)
+  const hr = head.children[0];
+  assert.deepEqual(hr.bp4.config.columns.map((c) => c.value), [221, 86]);
+  // a content-sized heading sits on its own side of the cell, not centred in it (a wrapped line is the whole width)
+  assert.deepEqual(cluster.children[0].children[0].bp1.config.constraintX, ["left"]);
+  // the tab strip scrolls sideways on the phone, each tab at its measured width
+  const strip = tabs.children[0];
+  assert.match(strip.specials.custom_css, /max-width: 640px[\s\S]*overflow-x: auto/);
+  assert.equal(strip.children[4].bp4.style.width, 92);
+  // the vouchers swipe on the phone (not three stacked pictures)
+  const vr = bells.children[0];
+  assert.match(vr.specials?.custom_css || "", /overflow-x: auto/);
+  assert.equal(vr.bp4.config.columns.length, 3);
+  assert.equal(vr.children[0].bp4.style.width, 291);
+  // the pill keeps its words centred in the width the phone gives it
+  const b = buy.children[0];
+  assert.equal(b.bp4.style.width, 90);
+  assert.equal(b.bp4.config.widthUnit, "px");
+  assert.equal(b.bp4.style.paddingLeft, "5px");
+  // a button the phone stretches wider stays fluid (no px width that a smaller phone can't hold)
+  const wide = finalizeForRender(snapshotToSource({ viewport: { w: 1440 }, sections: [snap.sections[4]], probes: { bp4: { view: { "3/0": [16, 2000, 358, 40, 14] } } } }).source);
+  assert.notEqual(wide.sections[0].children[0].bp4.config.widthUnit, "px");
 });

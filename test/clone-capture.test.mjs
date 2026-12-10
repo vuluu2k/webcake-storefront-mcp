@@ -312,3 +312,31 @@ test("clone capture: hover — .btn:hover thắng a:hover sau nó; link là cả
     await page.close();
   }
 });
+
+test("clone capture: chữ viền mờ trang trí bị bỏ; thẻ cookie trong lớp fixed không chặn tách section; div.btn là nút; dải bao một nút hẹp vẫn là dải", { skip: !browser && "no local Chrome" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    await page.setContent(`<!doctype html><body style="margin:0;font:16px Arial"><div class="app">
+<div style="height:80px;background:#fff"><b>Logo</b></div>
+<div style="position:fixed;bottom:0;left:0;height:0"><div style="width:460px;padding:20px;background:#fff">Trải nghiệm tốt hơn với cookie</div></div>
+<section style="position:relative;height:700px;background:#eee"><p style="margin:0;padding:40px">Khối một</p>
+  <span style="position:absolute;left:-100px;top:-600px;font-size:140px;color:transparent;-webkit-text-stroke:1px rgba(0,0,0,.06);transform:rotate(-90deg)">SHOES SHOES</span></section>
+<div style="padding:20px 0"><div class="btn" style="width:253px;margin:0 auto;padding:12px 24px;background:#333f48;color:#fff">KHÁM PHÁ BỘ SƯU TẬP</div></div>
+<section style="height:700px;background:#ddd"><p style="margin:0;padding:40px">Khối hai</p><span style="display:inline-block;width:40px;height:40px;background:#f00;color:transparent">Đỏ</span></section>
+</div></body>`);
+    const snap = await capturePage(page);
+    const text = JSON.stringify(snap);
+    assert.ok(!/SHOES/.test(text), "the faint outline decoration is left out");
+    assert.ok(snap.sections.length >= 3, `bands split despite the fixed cookie card: ${snap.sections.length}`);
+    const all = [];
+    const w = (n) => { if (!n || typeof n !== "object") return; all.push(n); for (const k of [n.content, n.body, ...(n.kids || [])]) w(k); };
+    snap.sections.forEach(w);
+    assert.equal(all.find((n) => /KHÁM PHÁ/.test(n.text || ""))?.k, "button");
+    // a painted swatch with see-through words is still a box (only unpainted outline text is decoration)
+    assert.ok(all.some((n) => n.k === "box" && n.style?.bg === "rgb(255, 0, 0)"));
+    // the band around the narrow button is not painted in the button's colour
+    assert.ok(!snap.sections.some((s) => s.style?.bg === "rgb(51, 63, 72)"));
+  } finally {
+    await page.close();
+  }
+});

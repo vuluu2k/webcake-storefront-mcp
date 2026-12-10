@@ -117,6 +117,10 @@ try {
       const src = await shoot(browser, t.url, w, path.join(OUT, `${t.name}-${w}-src.png`));
       const clone = await shoot(browser, RENDER, w, path.join(OUT, `${t.name}-${w}-clone.png`));
       const m = compare(src, clone, w);
+      // Unmatched source text, for finding what the clone loses.
+      const have = new Set(clone.blocks.map((b) => b.t));
+      fs.writeFileSync(path.join(OUT, `${t.name}-${w}-miss.json`), JSON.stringify(src.blocks.filter((b) => !have.has(b.t)).map((b) => [Math.round(b.x), Math.round(b.y), b.t.slice(0, 80)]), null, 0).replace(/\],\[/g, "],\n["));
+      fs.writeFileSync(path.join(OUT, `${t.name}-${w}-extra.json`), JSON.stringify(clone.blocks.filter((b) => !src.blocks.some((s) => s.t === b.t)).map((b) => [Math.round(b.x), Math.round(b.y), b.t.slice(0, 80)]), null, 0).replace(/\],\[/g, "],\n["));
       m.pixels = await pixelDiff(path.join(OUT, `${t.name}-${w}-src.png`), path.join(OUT, `${t.name}-${w}-clone.png`));
       results[t.name][w] = { ...Object.fromEntries(Object.entries(m).map(([k, v]) => [k, +v.toFixed(3)])), score: score(m) };
     }
