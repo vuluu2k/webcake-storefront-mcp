@@ -5,6 +5,19 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.18.0] - 2026-12-10
+
+### Added
+- `clone_page` now returns `slug` and `is_home` for the page it captured, and, when `skip_chrome` is set, a `chrome` ref with the source's header/nav/footer sections (images rehosted) for building the clone's global header and footer.
+- `create_global_section`'s `section` field now accepts a `clone_page` chrome ref (`"cache:<id>"`) directly, not only a node built with `new_section`.
+- `create_product_category` now accepts an optional `slug`, so a cloned category can keep the source site's own collection handle (`/categories/<slug>`).
+
+### Changed
+- `clone_page`'s link rewriting now points a link to one of the source's own pages at the clone's own page slug (derived from the source path) instead of just stripping the `/pages/` prefix, so header, footer, and menu links to a cloned page resolve correctly once that page exists on the clone.
+
+### Fixed
+- Bumped the `css-what` dependency to `^8.1.0` (via a `package.json` override) to resolve three Dependabot-flagged vulnerabilities, and raised the minimum supported Node.js version to 20.19.
+
 ## [2.17.7] - 2026-12-10
 
 ### Fixed

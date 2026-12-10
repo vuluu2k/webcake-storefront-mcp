@@ -5,6 +5,19 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.18.0] - 2026-12-10
+
+### Added
+- `clone_page` nay trả về `slug` và `is_home` cho trang vừa chụp, và khi đặt `skip_chrome`, trả thêm ref `chrome` chứa các section header/nav/footer của trang gốc (ảnh đã được rehost) để dựng header/footer chung cho site đã clone.
+- Trường `section` của `create_global_section` nay nhận trực tiếp ref chrome từ `clone_page` (dạng `"cache:<id>"`), không chỉ node dựng bằng `new_section`.
+- `create_product_category` nay nhận thêm `slug` tùy chọn, để danh mục khi clone giữ đúng handle của bộ sưu tập ở site nguồn (`/categories/<slug>`).
+
+### Changed
+- Việc viết lại link của `clone_page` nay trỏ link tới một trang khác của chính site nguồn về đúng slug của trang đó trên bản clone (tính từ path của trang gốc), thay vì chỉ bỏ tiền tố `/pages/`, nên link ở header, footer và menu trỏ tới một trang đã clone sẽ mở đúng trang đó khi trang đó đã tồn tại trên bản clone.
+
+### Fixed
+- Nâng phụ thuộc `css-what` lên `^8.1.0` (qua `package.json` override) để vá ba lỗ hổng Dependabot đã gắn cờ, và nâng phiên bản Node.js tối thiểu được hỗ trợ lên 20.19.
+
 ## [2.17.7] - 2026-12-10
 
 ### Fixed
