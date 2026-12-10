@@ -2046,12 +2046,38 @@ function specOf(n: any, c: Ctx, area?: Area): any {
       if (kids.length === 1) return kids[0];
       const padded = Object.values(ins).some((v) => v);
       const css = (p: any) => `${p.t || 0}px ${p.r || 0}px ${p.b || 0}px ${p.l || 0}px`;
+      // A stack the narrower widths lay out on one line (a list of collections → a tab strip):
+      // a row that is one column on desktop and every piece side by side where measured so.
+      const flip = kids.length === ks.length && !ks.some((k: any) => k.mobileOnly) ? lineAt(ks, c) : undefined;
+      if (flip)
+        return { type: "container", layout: "row", hug: true, columnGap: flip.gap, rowGap: Math.min(n.gap ?? 16, 160), collapse: flip.collapse, children: kids, ...(padded ? { opts: { style: { padding: css(ins) } } } : {}) };
       return { type: "container", rowGap: Math.min(n.gap ?? 16, 160), autoRows: true, children: kids, ...(padded ? { pad: ins, opts: { style: { padding: css(ins) } } } : {}) };
     }
     default:
       note(c, `unmapped ${n.k}`);
       return null;
   }
+}
+
+/** The pieces of a stack, measured side by side on one line (same top, left to right, within
+ *  the screen) at some narrower width: how many per line at each width (1 = stacked) and the gap. */
+function lineAt(ks: any[], c: Ctx): { collapse: Record<string, number>; gap: number } | undefined {
+  const collapse: Record<string, number> = { bp1: 1 };
+  let gap: number | undefined;
+  let prev = 1;
+  for (const bp of VIEW_BPS) {
+    const vw = c.view?.[bp] || {};
+    const vs = ks.map((k) => (k.key && vw[k.key] === 0 ? 0 : parts(k).map((p) => p.key && vw[p.key]).find(Array.isArray))) as any[];
+    const shown = vs.filter((v) => v !== 0);
+    if (vs.some((v) => v === undefined) || shown.length < 2) {
+      collapse[bp] = prev;
+      continue;
+    }
+    const one = shown.every((v, i) => v[2] > 0 && Math.abs(v[1] - shown[0][1]) <= 4 && v[0] + v[2] <= PROBE_WIDTHS[bp] * 1.1 && (i === 0 || v[0] >= shown[i - 1][0] + shown[i - 1][2] - 1));
+    prev = collapse[bp] = one ? ks.length : 1;
+    if (one) gap ??= Math.max(0, Math.min(...shown.slice(1).map((v, i) => v[0] - (shown[i][0] + shown[i][2]))));
+  }
+  return gap === undefined ? undefined : { collapse, gap: Math.min(gap, 80) };
 }
 
 /** A band's top/bottom space at bp as measured there: from its edge to its content's first/last

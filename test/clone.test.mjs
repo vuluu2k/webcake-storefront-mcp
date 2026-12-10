@@ -571,6 +571,30 @@ test("clone: ảnh nền banner không đo được ở tablet/phone — lấy c
   assert.deepEqual(cap.bp3.config.constraintY, ["bottom"], "the caption sits at the bottom there, as measured");
 });
 
+test("clone: cột xếp chồng ở desktop nhưng nằm một hàng ở tablet (danh sách bộ sưu tập → dải tab) thành hàng ở đó", async () => {
+  const { finalizeForRender } = await import("../dist/builder/page.js");
+  const names = ["Hunter", "Embrace", "Helio"];
+  const snap = {
+    url: "https://example.com/", viewport: { w: 1440, h: 900 }, pageBg: "rgb(255, 255, 255)", textTotal: 30,
+    sections: [{ k: "section", x: 0, y: 0, w: 1440, h: 200, style: {}, pad: { t: 0, r: 0, b: 0, l: 0 },
+      content: { k: "group", dir: "col", gap: 24, x: 60, y: 0, w: 400, h: 240, kids: [T(60, 0, 400, 36, "Bộ sưu tập"),
+        { k: "group", dir: "col", key: "0/0", gap: 20, x: 60, y: 60, w: 400, h: 180, kids: names.map((t, i) => T(60, 60 + i * 60, 400, 40, t, { key: `0/0/${i}` })) }] } }],
+    probes: {
+      bp3: { width: 768, view: Object.fromEntries(names.map((t, i) => [`0/0/${i}`, [16 + i * 120, 500, 100, 20, 16]])) },
+      bp4: { width: 390, view: Object.fromEntries(names.map((t, i) => [`0/0/${i}`, [16, 500 + i * 30, 358, 20, 16]])) },
+    },
+  };
+  const { source } = snapshotToSource(snap);
+  finalizeForRender(source);
+  const row = source.sections[0].children[1];
+  assert.equal(row.children.length, 3);
+  assert.equal(row.bp1.config.columns.length, 1, "stacked on desktop");
+  assert.equal(row.bp3.config.columns.length, 3, "one line on the tablet");
+  assert.equal(row.bp3.config.columnGap, 20);
+  assert.equal(row.bp4.config.columns.length, 1, "stacked again on the phone");
+  assert.deepEqual(row.children.map((k) => k.bp3.config.columnStart), [1, 2, 3]);
+});
+
 test("clone: lưới CSS gốc — ảnh + chữ chồng cùng ô, khoảng trống space-between thành cột fr, nhãn + mũi tên một dòng, hàng thẳng cột thành một lưới", async () => {
   const { finalizeForRender } = await import("../dist/builder/page.js");
   const pic = { k: "image", key: "0/1/0", x: 0, y: 100, w: 720, h: 448, src: "https://example.com/banner.jpg", fit: "cover" };
