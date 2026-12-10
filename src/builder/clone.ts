@@ -67,18 +67,28 @@ export async function captureInPage(opts: any = {}): Promise<any> {
   const jump = (y: number) => window.scrollTo({ top: y, left: 0, behavior: "instant" });
   if (opts.scroll !== false) {
     const step = Math.max(400, window.innerHeight * 0.8);
-    // To the very bottom, and on while the page grows: a footer that loads only once the window
-    // reaches the end (the steps can stop a pixel short of it) would otherwise never exist.
+    // To the very bottom, then until the page settles (its height and text stop changing), and once
+    // more from the top while a pass changed it: sections that fill in only after they came into view
+    // (a 100vh skeleton until loaded) and a footer that loads only once the window rests at the end.
     const end = () => Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
-    for (let y = 0, tries = 0; y < 40000; ) {
-      for (; y < end() && y < 40000; y += step) {
+    const size = () => `${end()}:${(document.body.innerText || "").length}`;
+    let last = "";
+    for (let tries = 0; tries < 3; tries++) {
+      for (let y = 0; y < end() && y < 40000; y += step) {
         jump(y);
         await sleep(120);
       }
-      const h = end();
-      jump(h);
-      await sleep(600);
-      if (end() <= h || ++tries >= 3) break;
+      jump(end());
+      // (Settled = unchanged for a whole second.)
+      let s = size();
+      for (let t = 0, quiet = 0; t < 10 && quiet < 2; t++) {
+        await sleep(500);
+        const n = size();
+        if (n === s) quiet++;
+        else (s = n), (quiet = 0);
+      }
+      if (s === last) break;
+      last = s;
     }
     jump(0);
     await sleep(300);

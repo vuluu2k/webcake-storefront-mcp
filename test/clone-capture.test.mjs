@@ -405,3 +405,19 @@ test("clone capture: chân trang chỉ hiện trên điện thoại (dải riên
     await page.close();
   }
 });
+
+test("clone capture: dải trống (khung chờ) chỉ đổ nội dung sau khi đã vào khung nhìn một lúc vẫn được chụp đủ", { skip: !browser && "no local Chrome" }, async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  try {
+    // A 900px skeleton that fills in 1.5s after it first came into view (slow lazy section).
+    await page.setContent(`<!doctype html><html><body style="margin:0;font:16px sans-serif">
+<div style="height:1200px;padding:20px"><p>Top text</p></div>
+<div id="lazy" style="min-height:900px"></div>
+<script>new IntersectionObserver((es, o) => { if (es.some((e) => e.isIntersecting)) { o.disconnect(); setTimeout(() => { lazy.style.minHeight = "0"; lazy.innerHTML = "<h2>Slow section text</h2><p>Loaded late</p>"; }, 1500); } }).observe(lazy);</script>
+</body></html>`);
+    const snap = await capturePage(page, 1440);
+    assert.ok(JSON.stringify(snap.sections).includes("Slow section text"), "late-filled section captured");
+  } finally {
+    await page.close();
+  }
+});
