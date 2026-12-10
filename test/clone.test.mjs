@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { snapshotToSource, CLONE_SCRIPT } from "../dist/builder/clone.js";
+import { snapshotToSource, CLONE_SCRIPT, pageSlug } from "../dist/builder/clone.js";
 import { closestGoogleFont } from "../dist/builder/google-fonts.js";
 import { validatePage, walk } from "../dist/builder/page.js";
 import { PRICE } from "../dist/builder/native-first.js";
@@ -829,4 +829,35 @@ test("clone: lề trên/dưới của section trên tablet/điện thoại lấy
   assert.equal(src.sections[0].bp3.config.rows[0].min.absValue, 60);
   // the gap between the heading and its text: 16px on desktop, 8px measured on the phone
   assert.equal(src.sections[0].bp4.config.rowGap, 8);
+});
+
+test("clone cả site: trang lấy slug một đoạn khớp link của các trang khác; header/footer trả về chrome cho global section; danh mục giữ slug", async () => {
+  assert.deepEqual(["/", "/pages/gioi-thieu", "/page/coolmate-story", "/policies/refund-policy", "/nam", "/lp/Hè-2025", "/pages/V%E1%BB%81-Ch%C3%BAng-T%C3%B4i/"].map(pageSlug),
+    ["", "gioi-thieu", "coolmate-story", "refund-policy", "nam", "lp-he-2025", "ve-chung-toi"]);
+  const hrefs = ["https://shop.test/page/coolmate-story", "https://shop.test/policies/refund-policy#x", "https://shop.test/Nam"];
+  const kids = hrefs.map((href, i) => T(60, 100 + i * 30, 200, 20, `P${i}`, { href }));
+  const body = { k: "section", key: "1", x: 0, y: 100, w: 1440, h: 200, style: {}, pad: {}, content: { k: "group", key: "1/0", dir: "col", gap: 8, x: 60, y: 100, w: 600, h: 100, kids } };
+  const out = snapshotToSource({ ...SNAP, url: "https://shop.test/pages/gioi-thieu", sections: [SNAP.sections[0], body] }, { skipChrome: true });
+  assert.equal(out.slug, "gioi-thieu");
+  assert.equal(out.source.sections.length, 1, "the header is left out of the page");
+  assert.equal(out.chrome.header?.type, "section", "and returned for the global header");
+  const ts = nodes(out.source).filter((n) => n.type === "text");
+  assert.deepEqual(["P0", "P1", "P2"].map((t) => ts.find((n) => String(n.specials?.text || "").includes(t))?.events?.[0]?.link_target), ["/coolmate-story", "/refund-policy#x", "/nam"]);
+
+  const commands = [];
+  const page = { id: "p1", name: "Trang chủ", source: { source: JSON.stringify({ sections: [] }) } };
+  const api = new Proxy({}, { get: (_, k) => (k === "siteId" ? "S1" : k === "listPages" ? async () => ({ data: [page] })
+    : k === "createProductCategory" ? async (c) => (commands.push(...c), { success: true }) : async () => null) });
+  const t = toolsOf(createServer(api, { tools: "all" }));
+  const r = JSON.parse((await t.clone_page.handler({ snapshot: SNAP, skip_chrome: true }, {})).content[0].text);
+  assert.equal(r.slug, "");
+  assert.equal(r.is_home, true);
+  assert.match(r.chrome.header, /^cache:clone-/);
+  const g = JSON.parse((await t.create_global_section.handler({ type: "header", name: "Header", section: r.chrome.header, dry_run: true }, {})).content[0].text);
+  assert.deepEqual(g.embeds_into_pages, [{ id: "p1", name: "Trang chủ" }]);
+  const gone = JSON.parse((await t.create_global_section.handler({ type: "header", name: "Header", section: "cache:clone-nope", dry_run: true }, {})).content[0].text);
+  assert.match(gone.error, /expired or unknown/);
+  const cat = JSON.parse((await t.create_product_category.handler({ name: "Áo nam", slug: "ao-nam" }, {})).content[0].text);
+  assert.equal(cat.slug, "ao-nam");
+  assert.deepEqual(commands.find((c) => c.name === "set_category_custom_slug")?.data, { id: cat.category_id, custom_slug: "ao-nam" });
 });

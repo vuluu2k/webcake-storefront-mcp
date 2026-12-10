@@ -182,13 +182,16 @@ SEO: set it afterwards with update_product_category({ id, seo }).`,
       image: z.string().optional().describe("Hosted image URL for the category card"),
       description: z.string().optional().describe("Category description"),
       parent_id: z.string().optional().describe("Parent category id for a sub-category"),
+      slug: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "lowercase letters, digits and dashes").max(120).optional()
+        .describe("URL slug: the category opens at /categories/<slug> (a cloned site's menu links point at its source collection's handle)"),
     },
-    ({ name, image, description, parent_id }) =>
+    ({ name, image, description, parent_id, slug }) =>
       handle(async () => {
         const id = randomUUID();
         const commands: any[] = [
           { name: "create_category", data: { id, name, ...(parent_id ? { parent_id } : {}) } },
         ];
+        if (slug) commands.push({ name: "set_category_custom_slug", data: { id, custom_slug: slug } });
         if (image) commands.push({ name: "image_category", data: { id, image } });
         if (description) {
           commands.push({
@@ -198,7 +201,7 @@ SEO: set it afterwards with update_product_category({ id, seo }).`,
         }
 
         await api.createProductCategory(commands);
-        return { success: true, category_id: id, name, ...(parent_id ? { parent_id } : {}) };
+        return { success: true, category_id: id, name, ...(parent_id ? { parent_id } : {}), ...(slug ? { slug } : {}) };
       })
   );
 

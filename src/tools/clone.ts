@@ -172,14 +172,21 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
         if (!snap || !Array.isArray(snap.sections)) throw new Error("snapshot has no sections — run the get_clone_script script on the page.");
         const out = snapshotToSource(snap, { skipChrome: !!skip_chrome });
         const referer = snap.url || url;
-        const images = rehost_images ? await rehost(out.source, (src) => cdnUpload(api, src, referer)) : undefined;
+        // The header/footer go up with the page: a global section made from them shows the same CDN pictures.
+        const chromeNodes = Object.values(out.chrome);
+        const images = rehost_images ? await rehost({ sections: [...out.source.sections, ...chromeNodes] }, (src) => cdnUpload(api, src, referer)) : undefined;
         const v: any = validatePage(out.source);
         const byCode: Record<string, number> = {};
         for (const w of v.warnings || []) byCode[codeOf(w)] = (byCode[codeOf(w)] || 0) + 1;
         const ref = cachePut(api, `clone ${snap.url || url || ""}`, JSON.stringify(out.source));
+        const chrome = Object.fromEntries(Object.entries(out.chrome).map(([role, node]) => [role, `cache:${cachePut(api, `clone ${role} ${snap.url || url || ""}`, JSON.stringify(node))}`]));
         return {
           url: snap.url || url,
           title: snap.title,
+          // The slug this page's own links point at on the clone: build it under exactly this slug.
+          slug: out.slug,
+          is_home: !out.slug,
+          ...(chromeNodes.length ? { chrome, chrome_note: "The source's header / nav / footer as sections (left out of the page when skip_chrome). Make the site's global ones from them once every page exists: global_section create_global_section({ type: 'header' | 'section' (nav) | 'footer', name, section: <the ref>, dry_run:false }); it embeds them in every page. Refs expire in 10 min: clone the page again for fresh ones." } : {}),
           stats: out.stats,
           outline: outline(out.source.sections, out.roles),
           fonts: out.fonts,
@@ -187,7 +194,7 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
           ...(images ? { images: { hosted: images.hosted, ...(images.failed.length ? { failed: images.failed.slice(0, 20), failed_count: images.failed.length, note: "These could not be uploaded, so they were taken out of the page (an image element removed, a background left with its colour); the page builds as is. To restore one: upload_images([src]) after fixing it, then update_page_element on the listed element ids (the parent of a removed image)." } : {}) } } : { images: { external: out.images.length, note: out.images.length ? "Not on the CDN yet — the storefront won't show them. Re-run with rehost_images:true for a page you keep." : undefined } }),
           validation: { valid: v.valid, errors: (v.errors || []).slice(0, 8), warnings_by_code: byCode },
           source_ref: `cache:${ref}`,
-          next: `${(v.errors || []).some((e: string) => e.startsWith("[IMAGE_HOST]")) ? "Images are not on the WebCake CDN yet (IMAGE_HOST blocks the save): run clone_page again with rehost_images:true. Then " : ""}build_page({ name, slug, source: "cache:${ref}", dry_run: true }) then dry_run:false. Set the site fonts to ${out.fonts.slice(0, 2).join(" / ") || "the source's"} if they differ; rewrite the copy for the user's brand. The ref expires in 10 min (read it with read_cached_result).`,
+          next: `${(v.errors || []).some((e: string) => e.startsWith("[IMAGE_HOST]")) ? "Images are not on the WebCake CDN yet (IMAGE_HOST blocks the save): run clone_page again with rehost_images:true. Then " : ""}build_page({ name, slug: "${out.slug || "<home: is_homepage true>"}", source: "cache:${ref}", dry_run: true }) then dry_run:false. Set the site fonts to ${out.fonts.slice(0, 2).join(" / ") || "the source's"} if they differ; rewrite the copy for the user's brand. The ref expires in 10 min (read it with read_cached_result).`,
         };
       })
   );

@@ -4,6 +4,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { WebcakeCmsApi } from "../api.js";
 import type { Handle } from "../server.js";
 import { validatePage, finalizeForRender } from "../builder/page.js";
+import { getCached } from "./result-cache.js";
 
 /**
  * Write tools for global SECTIONS (Header / Footer / reusable blocks).
@@ -70,13 +71,18 @@ Two-step safety: dry_run=true (default) previews which pages change; dry_run=fal
     {
       type: z.enum(["header", "section", "footer"]).describe("header = top chrome (logo/nav/cart), footer = bottom chrome, section = reusable content block"),
       name: z.string().describe("Display name in the editor (e.g. 'Header', 'Footer')"),
-      section: z.any().describe("A section node from new_section (object or JSON string) — the content of the header/footer."),
+      section: z.any().describe("A section node from new_section (object or JSON string) — the content of the header/footer — or a clone_page chrome ref \"cache:<id>\" (the cloned site's header/nav/footer)."),
       page_ids: z.array(z.string()).optional().describe("Pages to embed into. Omit to apply to ALL pages of the site (typical for header/footer)."),
       dry_run: z.boolean().default(true).describe("Preview which pages would change (true) or perform the atomic save (false)."),
     },
     ({ type, name, section, page_ids, dry_run }) =>
       handle(async () => {
-        const node = parseSource(section);
+        let node: any;
+        if (typeof section === "string" && section.startsWith("cache:")) {
+          const hit = getCached(api, section.slice(6));
+          if (!hit) return { error: `${section} expired or unknown — run clone_page again for a fresh chrome ref.` };
+          node = JSON.parse(hit.text);
+        } else node = parseSource(section);
         if (!node || node.type !== "section") {
           return { error: "`section` must be a section node (type:'section') built with new_section." };
         }

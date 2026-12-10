@@ -1124,6 +1124,15 @@ const LINK_KINDS: [string, RegExp][] = [
   ["post", /\/blogs\/[^/]+\/(?!tagged\/)[^/]+|(?<!\/blogs)\/(blog|news|tin-tuc|posts?|bai-viet|articles?)\/(?!tagged\/)[^/]+/i],
   ["category", /\/(collections?|categories|product-category|danh-muc)\/(?!(vendors|types)\b)[^/]+/i],
 ];
+/** The slug a cloned page gets, and the path its own links use (/<slug>): one segment, as a store page
+ *  slug is. The source's page prefix goes (/pages/about, /page/about, /policies/refund → about, refund);
+ *  deeper paths join their parts (/lp/summer → lp-summer); the home page is "". */
+export function pageSlug(path: string): string {
+  const parts = path.split("/").filter(Boolean).map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
+  if (parts.length > 1 && /^(pages?|policies)$/i.test(parts[0])) parts.shift();
+  return parts.join("-").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[đĐ]/g, "d")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64).replace(/-+$/, "");
+}
 /** Where a link to the source's own site goes on the clone: the store's own routes (Webcake:
  *  /products/<slug>, /categories/<slug>, /blog/post/<slug>, a page at /<slug>), not back to the source. */
 function localPath(u: URL, kind?: string): string {
@@ -1137,7 +1146,10 @@ function localPath(u: URL, kind?: string): string {
   if (kind === "category") return `/categories/${/product-category/.test(path) ? last : /\/(?:collections?|categories|danh-muc)\/([^/]+)/i.exec(path)?.[1] || last}`;
   // Webcake's own /blog/<category> stays a path; a post elsewhere (/blogs/news/x, /tin-tuc/x) is /blog/post/x.
   if (kind === "post" && !/^\/blog\/[^/]+\/?$/.test(path)) return `/blog/post/${last}`;
-  return path.replace(/^\/pages\//, "/") + u.search + u.hash;
+  // A page (/pages/x, /page/x, /policies/x, /x): the slug clone_page gives it when cloned (pageSlug), so the
+  // link opens it here. A deeper path or a query (/blog/<category>, /search?q=) is a store route: kept.
+  if (/^\/(pages?|policies)\/[^/]+\/?$/i.test(path) || (/^\/[^/]+\/?$/.test(path) && !u.search)) return `/${pageSlug(path)}${u.hash}`;
+  return path + u.search + u.hash;
 }
 /** Tags every link to the source's own site with what it opens and points it at the clone's own route
  *  (snapshotToSource, once). A link to another site (press, a marketplace, social posts) names nothing
@@ -2218,6 +2230,7 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
   const white = (col?: string) => !col || /^rgba?\(255, 255, 255(, 1)?\)$/.test(col);
   const sections: any[] = [];
   const roles: string[] = [];
+  const chrome: Record<string, any> = {};
   // Space between two sections (a margin in the source) is padding in the builder: the plain
   // section of the two takes it — the one above at its bottom, else the one below at its top —
   // so a coloured band never paints the page's white gap.
@@ -2238,10 +2251,8 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
     // plain and full width, the card is a box inside it with the paint, corners and padding.
     if (own(s) && s.x >= 8 && s.x + s.w <= c.W - 8 && s.content)
       s = { ...s, x: 0, w: c.W, style: {}, pad: {}, content: { k: "box", frame: true, x: s.x, y: s.y, w: s.w, h: s.h, style: s.style, pad: s.pad, content: s.content } };
-    if (opts.skipChrome && (s.role === "header" || s.role === "footer" || s.role === "nav")) {
-      note(c, `${s.role} skipped (the site's own global header/footer is used)`);
-      continue;
-    }
+    const chromeRole = s.role === "header" || s.role === "footer" || s.role === "nav" ? s.role : "";
+    if (opts.skipChrome && chromeRole) note(c, `${s.role} left out of the page (returned in chrome for a global header/footer)`);
     // A group that took the section's own frame sits inside its padding (the section pads it with
     // spacer rows): measured with the padding, its row would be taller by it.
     let content = s.content?.k === "group" && s.content.y === s.y && s.content.h === s.h && (s.pad?.t || s.pad?.b)
@@ -2311,11 +2322,14 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
       section.runtime.config = { ...(section.runtime.config || {}), position: "sticky", stickyPosition: "autotop", stickyTop: 0 };
       note(c, "sticky header → the section's own sticky position (autotop)");
     } else if (s.sticky) note(c, "sticky/fixed bar below the top captured as a normal section — set it sticky in the editor if needed");
+    // The header, nav bar and footer, built either way: the site's global ones are made from them.
+    if (chromeRole && !chrome[chromeRole]) chrome[chromeRole] = section;
+    if (opts.skipChrome && chromeRole) continue;
     sections.push(section);
     roles.push(s.role || "content");
   }
   // Every picture the source points at (src, background url(…) in any layer): rehost_images uploads them.
-  c.images = imageRefs({ sections });
+  c.images = imageRefs({ sections: [...sections, ...Object.values(chrome)] });
   for (const [k, n] of Object.entries(snap?.skipped || {})) c.notes[`skipped: ${k}`] = n as number;
   // Base: the text a visitor sees, minus the slides deliberately left out (noted above).
   const base = (snap?.textTotal || 0) - (snap?.offscreenText || 0);
@@ -2325,6 +2339,8 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
   return {
     source: { sections },
     roles,
+    chrome,
+    slug: pageSlug(page),
     stats: { sections: sections.length, text_coverage_pct: coverage, images: c.images.length },
     fonts,
     images: c.images,
