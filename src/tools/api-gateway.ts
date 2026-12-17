@@ -135,11 +135,11 @@ const MAX_CHARS = 30_000;
 export function registerApiGatewayTools(server: McpServer, api: WebcakeCmsApi, handle: Handle) {
   server.tool(
     "api_find",
-    `Search the FULL WebCake backend API (${API_OPS.length} operations the storefront account can call — far more than the dedicated tools cover). With \`query\`: one line per match \`id — Controller.action (body/query keys, * = required) ⇒ tool: dedicated tool if one exists\`. With \`id\`: the call sheet (path params, body/query keys with their nested fields, required keys, permission needed). Prefer a dedicated tool when one is listed; use api_get / api_call for the rest.`,
+    `Search the full backend API (${API_OPS.length} operations). \`query\`: lines \`id — Controller.action (keys, * = required) ⇒ tool: <dedicated tool>\`; \`id\`: its call sheet. Prefer a listed dedicated tool; else api_get / api_call.`,
     {
-      query: z.string().optional().describe("English keywords from the path/controller, e.g. 'shipping fee', 'product tag', 'customer point'"),
-      id: z.string().optional().describe("Exact operation id from a previous search, e.g. 'post:/api/v1/dashboard/site/:site_id/products/create'"),
-      method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).optional().describe("Only this HTTP method"),
+      query: z.string().optional().describe("English keywords, e.g. 'shipping fee'"),
+      id: z.string().optional().describe("Exact operation id from a search"),
+      method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]).optional().describe("HTTP method filter"),
       limit: z.number().int().min(1).max(40).optional().describe("Max lines (default 15)"),
     },
     ({ query, id, method, limit }) =>
@@ -200,29 +200,29 @@ export function registerApiGatewayTools(server: McpServer, api: WebcakeCmsApi, h
   };
 
   const shared = {
-    id: z.string().optional().describe("Operation id from api_find (preferred)"),
-    method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE", "ANY"]).optional().describe("With path, when id is not given"),
-    path: z.string().optional().describe("Catalog path with :params, e.g. /api/v1/dashboard/site/:site_id/product_tags/all"),
-    path_params: z.record(z.string(), z.string()).optional().describe("Values for :params in the path; site_id defaults to the current site"),
+    id: z.string().optional().describe("Operation id from api_find"),
+    method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE", "ANY"]).optional().describe("With path, when no id"),
+    path: z.string().optional().describe("Catalog path with :params, when no id"),
+    path_params: z.record(z.string(), z.string()).optional().describe("Values for :params; site_id defaults to current"),
     query: z.record(z.string(), z.any()).optional().describe("Query-string values"),
-    pick: z.array(z.string()).optional().describe("Keep only these fields on each item of a list result (or on a single object)"),
+    pick: z.array(z.string()).optional().describe("Keep only these fields per item"),
     max_items: z.number().int().min(1).max(500).optional().describe("Cap list results (default 50)"),
   };
 
   server.tool(
     "api_get",
-    "Run a READ-ONLY (GET) operation from api_find by id. site_id is filled from the current site. Use pick / max_items to keep the result small. Refuses anything that is not a GET.",
+    "Run a read-only (GET) operation from api_find; site_id is filled in. Use pick / max_items to keep the result small.",
     shared,
     (args) => handle(() => call(args, true))
   );
 
   server.tool(
     "api_call",
-    "Run any operation from api_find by id (GET, POST, PUT, PATCH, DELETE). Writes default to dry_run:true and return exactly what would be sent — show the user, then repeat with dry_run:false. Refuses writes to routes a dedicated tool owns (it names the tool) and irreversible account operations. Required keys are checked against the call sheet before sending.",
+    "Run any operation from api_find. Writes default to dry_run:true (returns what would be sent): show the user, then repeat with dry_run:false. Refuses routes a dedicated tool owns (names it) and irreversible account operations.",
     {
       ...shared,
-      body: z.any().optional().describe("JSON body for POST/PUT/PATCH/DELETE (keys from the call sheet)"),
-      dry_run: z.boolean().optional().describe("Default true for writes: describe, don't send"),
+      body: z.any().optional().describe("JSON body (keys from the call sheet)"),
+      dry_run: z.boolean().optional().describe("Default true for writes"),
     },
     (args) => handle(() => call(args, false))
   );

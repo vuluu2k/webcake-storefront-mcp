@@ -323,8 +323,7 @@ Always provide component to filter by type — the API may not return all types 
 
   server.tool(
     "get_source_cart",
-    `Get all cart global sources with compact tree view.
-Shows full element hierarchy — no need to call get_global_source_detail separately.`,
+    "All cart global sources with their full element tree.",
     {},
     () =>
       handle(async () => {

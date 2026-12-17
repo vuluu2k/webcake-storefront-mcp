@@ -36,7 +36,7 @@ import { registerApiGatewayTools } from "./api-gateway.js";
 import { registerPageCodeTools } from "./page-code.js";
 import { registerCloneTools } from "./clone.js";
 import { readFileSync } from "node:fs";
-import { FAMILIES, familyTool } from "./families.js";
+import { FAMILIES, familyTool, exampleLine } from "./families.js";
 
 /** Tool names folded into api_get / api_call → their route (invoke_tool points callers there). */
 const retired: Record<string, string> = (() => {
@@ -155,7 +155,7 @@ export function toolAnnotations(name: string): { readOnlyHint?: boolean; destruc
   if (READ_ONLY.test(name) || name === "api_find" || name === "api_get") return { readOnlyHint: true };
   if (DESTRUCTIVE.test(name)) return { readOnlyHint: false, destructiveHint: true };
   if (ADDITIVE.test(name)) return { readOnlyHint: false, destructiveHint: false };
-  return { readOnlyHint: false };
+  return { readOnlyHint: false, destructiveHint: true }; // spec default, declared explicitly
 }
 
 const errorResult = (text: string): McpResult => ({ content: [{ type: "text", text }], isError: true });
@@ -168,7 +168,7 @@ export function buildToolGroupIndex(spec?: string): string {
   return `## Capability map (WebCake tool groups)
 Every capability below exists. Groups marked [loaded] are available as direct tools right now.
 Groups marked [on-demand] are NOT loaded to save context — to use one, call search_tools("english keywords")
-then invoke_read_tool(name, arguments) for read-only tools (list_/get_/search_…) or invoke_tool for the rest. NEVER tell the user a capability is missing without searching first;
+then invoke_read_tool(name, arguments) for read-only tools (list_/get_/search_…) or invoke_tool for the rest. search first before saying a capability is missing;
 if the user's request touches an [on-demand] area (or you're unsure), search_tools BEFORE concluding.
 Tip: search_tools matches English tool names/descriptions — translate the user's intent into English keywords.
 
@@ -205,7 +205,7 @@ export function installTools(
     members.forEach((m) => folded.set(m.name, fam));
     const t = familyTool(fam, purpose, members);
     const ann = members.map((m) => toolAnnotations(m.name));
-    const annotations = ann.every((a) => a.readOnlyHint) ? { readOnlyHint: true } : ann.some((a) => a.destructiveHint) ? { readOnlyHint: false, destructiveHint: true } : { readOnlyHint: false };
+    const annotations = ann.every((a) => a.readOnlyHint) ? { readOnlyHint: true } : ann.some((a) => a.destructiveHint) ? { readOnlyHint: false, destructiveHint: true } : { readOnlyHint: false, destructiveHint: false };
     server.registerTool(fam, { description: t.description, inputSchema: z.object(t.shape).strict(), annotations }, t.handler as any);
     nativeCount++;
   }
@@ -214,7 +214,7 @@ export function installTools(
     if (native.has(e.group) && !folded.has(e.name)) {
       // .strict(): an argument the tool doesn't take is REFUSED with its name, not silently
       // dropped (a dropped page_id/site_id made a call act on the wrong page).
-      server.registerTool(e.name, { description: e.description, inputSchema: z.object(e.shape).strict(), annotations: toolAnnotations(e.name) }, e.handler as any);
+      server.registerTool(e.name, { description: `${e.description}\n${exampleLine(e.shape)}`, inputSchema: z.object(e.shape).strict(), annotations: toolAnnotations(e.name) }, e.handler as any);
       nativeCount++;
     }
   }
@@ -234,7 +234,7 @@ export function installTools(
 
   server.tool(
     "list_tool_groups",
-    "List every WebCake tool group, how many tools it has, and whether it is loaded natively or reached on-demand via search_tools + invoke_tool.",
+    "Tool groups, their size, and whether native or via search_tools + invoke_tool.\nExample: {}",
     {},
     toolAnnotations("list_tool_groups"),
     () =>
@@ -251,12 +251,11 @@ export function installTools(
 
   server.tool(
     "search_tools",
-    `Find WebCake tools by keyword across the FULL catalog — including capabilities NOT loaded natively
-(marketing/CRM, translations, media, appointments, affiliate, reviews, domains/SEO/shipping, brands/tags/ribbons,
-courses, sale channels, automation…). Returns name, group, description and JSON input schema. Then run one with invoke_read_tool (read-only) or invoke_tool.`,
+    `Find tools by keyword in the FULL catalog, including non-native ones (marketing/CRM, translations, media, domains/SEO/shipping, affiliate…). Returns name, group, description, input schema; run with invoke_read_tool or invoke_tool.
+Example: {"query":"affiliate payout","limit":5}`,
     {
-      query: z.string().describe("Keywords, e.g. 'affiliate payout', 'translate product', 'add domain ssl', 'block phone'"),
-      group: z.string().optional().describe("Restrict to a group name (see list_tool_groups)"),
+      query: z.string().describe("Keywords"),
+      group: z.string().optional().describe("Group name (list_tool_groups)"),
       limit: z.number().optional().describe("Max results (default 8)"),
     },
     toolAnnotations("search_tools"),
@@ -341,8 +340,8 @@ courses, sale channels, automation…). Returns name, group, description and JSO
   // invoke_read_tool runs only read-only tools, so it can carry readOnlyHint and be auto-allowed.
   server.tool(
     "invoke_read_tool",
-    `Run a READ-ONLY WebCake tool (list_*/get_*/search_*/count_*… — annotations.readOnlyHint in search_tools)
-by exact name with its arguments. Prefer this over invoke_tool for lookups. Refuses tools that change data.`,
+    `Run a read-only tool (readOnlyHint in search_tools) by exact name. Preferred for lookups; refuses tools that change data.
+Example: {"name":"list_customers","arguments":{"page":1}}`,
     gatewayArgs,
     { readOnlyHint: true },
     ({ name, arguments: args }) => runTool(name, args, true)
@@ -350,8 +349,8 @@ by exact name with its arguments. Prefer this over invoke_tool for lookups. Refu
 
   server.tool(
     "invoke_tool",
-    `Run any WebCake tool by exact name with its arguments (discover names + schemas via search_tools).
-Arguments are validated before running. For read-only tools prefer invoke_read_tool.`,
+    `Run any tool by exact name (find it with search_tools); arguments are validated. Read-only: prefer invoke_read_tool.
+Example: {"name":"upsert_customer_tag","arguments":{"name":"VIP"}}`,
     gatewayArgs,
     toolAnnotations("invoke_tool"), // runs any tool, so never read-only
     ({ name, arguments: args }) => runTool(name, args, false)

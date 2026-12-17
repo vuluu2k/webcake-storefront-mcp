@@ -14,7 +14,7 @@ export interface FamilyMember {
 
 /** family tool name → [one-line purpose, member tool names]. Order = order shown to the model. */
 export const FAMILIES: Record<string, [string, string[]]> = {
-  page: ["Pages of the current site: list, create, rename/SEO, delete, read and save the source, content text, preview", [
+  page: ["Pages of the current site: CRUD, source, content text, preview", [
     "list_pages", "create_page", "update_page", "delete_page", "get_page_source", "update_page_source", "list_page_contents", "update_page_content", "preview_page",
   ]],
   page_element: ["Read and edit single elements on a saved page, or append a section", [
@@ -23,16 +23,16 @@ export const FAMILIES: Record<string, [string, string[]]> = {
   page_draft: ["Build a page section by section in a draft, then commit it as one save", [
     "start_page_draft", "add_draft_section", "get_page_draft", "list_page_drafts", "commit_page_draft", "clear_page_draft",
   ]],
-  builder_ref: ["Reference for composing pages: elements, attributes, events, bindings, schema, guides, section templates", [
+  builder_ref: ["Reference for composing pages: guides, elements, events, bindings, schema, templates", [
     "get_build_guide", "get_intake_guide", "list_elements", "get_element", "list_events", "list_bindings", "get_page_schema", "list_section_templates",
   ]],
-  clone: ["Copy an existing web page as native sections (clone_page), check the built clone against it (review_clone), check any page for broken layout (audit_page), or read a page's text/images as a blueprint (ingest_*)", [
+  clone: ["Copy a web page as native sections, review the clone, audit layout, or read a page as a blueprint (ingest_*)", [
     "clone_page", "review_clone", "audit_page", "get_clone_script", "ingest_url", "ingest_html",
   ]],
   compose: ["Create element nodes from the factory (never hand-write nodes)", [
     "new_element", "new_section", "new_row", "new_page_skeleton",
   ]],
-  global_source: ["Site-wide sources (popups, cart drawer, header/footer sources): list, read, create, edit, translate", [
+  global_source: ["Site-wide sources (popups, cart drawer, header/footer sources)", [
     "list_global_sources", "get_global_source_detail", "create_global_source", "update_global_source", "delete_global_source",
     "search_global_source_elements", "get_global_source_element", "update_global_source_element", "update_global_source_elements",
     "get_global_source_contents", "update_global_source_contents",
@@ -58,12 +58,25 @@ export const FAMILIES: Record<string, [string, string[]]> = {
   cached_result: ["Large results kept server-side: list and page through them", ["list_cached_results", "read_cached_result"]],
 };
 
-/** First sentence of a description, capped — the per-action line in the family description. */
-const firstSentence = (d: string) => {
+/** First sentence of `d` (a sentence ends at ". ", not inside "e.g. " / "i.e. " / "etc. " / "vs. "),
+ *  capped at `max` chars on a word boundary. */
+const cutSentence = (d: string, min: number, max: number) => {
   const one = d.replace(/\s+/g, " ").trim();
-  const cut = one.search(/(?<=[a-z0-9)\]"'])\.\s/i);
-  const s = cut > 20 ? one.slice(0, cut + 1) : one;
-  return s.length > 180 ? `${s.slice(0, 177)}…` : s;
+  const cut = one.search(/(?<!\b(?:e\.g|i\.e|etc|vs))(?<=[a-z0-9)\]"'])\.\s/i);
+  const s = cut > min ? one.slice(0, cut + 1) : one;
+  if (s.length <= max) return s;
+  const head = s.slice(0, max - 1);
+  const sp = head.lastIndexOf(" ");
+  return `${sp > max * 0.6 ? head.slice(0, sp) : head}…`;
+};
+/** The per-action line in the family description. */
+const firstSentence = (d: string) => cutSentence(d, 20, 110);
+
+/** Safety switches repeat across families: one short, complete wording instead of a clipped one. */
+const SAFETY: Record<string, string> = {
+  dry_run: "true = preview, false = apply",
+  allow_shrink: "Permit shrinking >50% (only when native elements replaced bulky code)",
+  native_gap: "Only if code was refused: the need, what you checked, what it lacks",
 };
 
 const typeName = (s: any): string | undefined => s?._def?.typeName === "ZodOptional" || s?._def?.typeName === "ZodDefault" ? typeName(s._def.innerType) : s?._def?.typeName;
@@ -77,13 +90,20 @@ function shallow(s: any): any {
   if (t === "ZodString" || t === "ZodNumber" || t === "ZodBoolean" || t === "ZodEnum" || t === "ZodLiteral") return unwrap(s);
   return z.any();
 }
-const shortDesc = (d: string | undefined) => {
-  if (!d) return undefined;
-  const one = d.replace(/\s+/g, " ").trim();
-  const cut = one.search(/(?<=[a-z0-9)\]"'])\.\s/i);
-  const s = cut > 10 ? one.slice(0, cut + 1) : one;
-  return s.length > 100 ? `${s.slice(0, 97)}…` : s;
-};
+const shortDesc = (d: string | undefined) => (d ? cutSentence(d, 10, 70) : undefined);
+
+/** "Example: {…}" — a call with the tool's required arguments (else, outside a family, its first one) at typed sample values. */
+export function exampleLine(shape: Record<string, any>, fixed: Record<string, unknown> = {}): string {
+  const js: any = z.toJSONSchema(z.object(shape), { unrepresentable: "any", io: "input" });
+  const props = js.properties ?? {};
+  const keys: string[] = js.required?.length ? js.required : Object.keys(fixed).length ? [] : Object.keys(props).slice(0, 1);
+  const args: Record<string, unknown> = { ...fixed };
+  for (const k of keys) {
+    const p = props[k] ?? {};
+    args[k] = p.enum?.[0] ?? p.const ?? ({ number: 1, integer: 1, boolean: true, array: [], object: {} } as any)[p.type] ?? `<${k}>`;
+  }
+  return `Example: ${JSON.stringify(args)}`;
+}
 
 /** The union of the members' arguments, all optional, each at its top-level type (each action
  *  re-checks its own full shape). A name two members type differently becomes z.any(). */
@@ -101,8 +121,9 @@ function unionShape(members: FamilyMember[]) {
       } else if (typeName(shape[k]) !== typeName(sv)) shape[k] = z.any();
     }
   for (const k of Object.keys(shape)) {
-    const who = owners[k].length === members.length ? "" : ` [${owners[k].join(", ")}]`;
-    shape[k] = shape[k].optional().describe(`${shortDesc(desc[k]) || k}${who}`);
+    // owners are listed only when few: a long list costs more than help:true / the error message
+    const who = owners[k].length <= 2 && owners[k].length < members.length ? ` [${owners[k].join(", ")}]` : "";
+    shape[k] = shape[k].optional().describe(`${SAFETY[k] ?? shortDesc(desc[k]) ?? k.replace(/_/g, " ")}${who}`);
   }
   return shape;
 }
@@ -111,11 +132,12 @@ export function familyTool(name: string, purpose: string, members: FamilyMember[
   const actions = members.map((m) => m.name) as [string, ...string[]];
   const byName = new Map(members.map((m) => [m.name, m]));
   const description =
-    `${purpose}. Pick the operation with \`action\` and pass that action's arguments (help:true returns its full documentation and schema).\n` +
-    members.map((m) => `- ${m.name}: ${firstSentence(m.description)}`).join("\n");
+    `${purpose}.\n` +
+    members.map((m) => `- ${m.name}: ${firstSentence(m.description)}`).join("\n") +
+    `\n${exampleLine(members[0].shape, { action: members[0].name })}`;
   const shape = {
-    action: z.enum(actions).describe("Which operation to run"),
-    help: z.boolean().optional().describe("Return the action's full documentation and argument schema instead of running it"),
+    action: z.enum(actions).describe("Operation to run"),
+    help: z.boolean().optional().describe("Return the action's docs and schema instead of running it"),
     ...unionShape(members),
   };
   const handler = async (args: any, extra?: any) => {

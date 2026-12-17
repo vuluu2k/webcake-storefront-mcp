@@ -206,19 +206,15 @@ export function registerBuilderExtraTools(
   // ── Stock images (Pexels) ──────────────────────────────────────────────────
   server.tool(
     "search_images",
-    `Search stock photos (Pexels) for a page/product. IMPORTANT: the storefront only renders
-images served from the WebCake CDN (image domains are whitelisted) — raw Pexels URLs will
-NOT display. By default this re-hosts each result on the WebCake CDN and returns a ready-to-use
-cdn_url (cached, so repeats are free). Use cdn_url for image src / product images.
-Requires the PEXELS_API_KEY environment variable.`,
+    `Search Pexels stock photos. The storefront only shows WebCake-CDN images, so results are re-hosted by default: use cdn_url, never the raw Pexels URL. Needs PEXELS_API_KEY.`,
     {
-      query: z.string().describe("Subject to search, e.g. 'coffee shop interior'"),
-      per_page: z.number().min(1).max(30).default(6).describe("How many results (default 6)"),
-      orientation: z.enum(["landscape", "portrait", "square"]).optional().describe("Preferred orientation"),
+      query: z.string().describe("Search words"),
+      per_page: z.number().min(1).max(30).default(6).describe("Results (default 6)"),
+      orientation: z.enum(["landscape", "portrait", "square"]).optional().describe("Orientation"),
       upload: z
         .boolean()
         .default(true)
-        .describe("Re-host each result on the WebCake CDN and return cdn_url (default true — required for the image to show). Set false to only browse Pexels URLs."),
+        .describe("Re-host on the CDN (default true; needed for display)"),
     },
     ({ query, per_page, orientation, upload }) =>
       handle(async () => {
@@ -269,20 +265,19 @@ Requires the PEXELS_API_KEY environment variable.`,
   // ── Upload images to the site CDN ───────────────────────────────────────────
   server.tool(
     "upload_images",
-    `Convert external image URLs, data: URIs, or LOCAL FILE PATHS into site-hosted CDN URLs by reading/downloading each image and re-uploading it to the WebCake backend. Use this whenever the user supplies their OWN images (their URLs or files from their machine), or a page is built from a reference HTML/URL. The returned CDN URLs go straight into an image element's specials.src / runtime.config.src, or a product/category image. This is REQUIRED for any external image (incl. Pexels search results) because the storefront only renders whitelisted WebCake-CDN image domains. Results are cached per site, so re-uploading the same source is free.
-Processes up to 20 entries per call in parallel; non jpeg/png/webp inputs are converted to JPEG. UPLOADS BY DEFAULT (dry_run defaults to FALSE — this touches no account data): returns an "images" map (original source → hosted URL). Pass dry_run:true to only preview the entries that WOULD be processed (local paths report whether the file exists + its size) without any network/filesystem upload. Local file paths are only permitted when the MCP server runs locally (stdio); on the remote HTTP transport they are rejected per-entry.`,
+    `Re-host external images (URLs, data: URIs, local paths) on the WebCake CDN, which is REQUIRED: the storefront renders only CDN images. Returns an "images" map source → hosted URL for specials.src / runtime.config.src or product/category images. Cached; uploads by default (dry_run:true previews). Local paths: stdio server only.`,
     {
       urls: z
         .array(z.string())
         .min(1)
         .max(20)
         .describe(
-          "Image sources — 1–20 per call. Accepts: http(s) URLs, data:image/...;base64,... URIs, or local file paths (absolute /path, ~/path, file:// — stdio mode only).",
+          "1–20 http(s) URLs, data:image URIs or local paths",
         ),
       dry_run: z
         .boolean()
         .default(false)
-        .describe("Default FALSE — actually reads/downloads and uploads, returning hosted URLs. Set true to only preview what would be processed."),
+        .describe("Default FALSE (uploads); true = preview only"),
     },
     ({ urls, dry_run }) =>
       handle(async () => {
@@ -349,14 +344,9 @@ Processes up to 20 entries per call in parallel; non jpeg/png/webp inputs are co
   // ── Publish the site ────────────────────────────────────────────────────────
   server.tool(
     "publish_site",
-    `Publish the whole site live — snapshots all current page sources into the live (published) version.
-Note: BuilderX publishes at the SITE level, not per page; publishing makes every saved page go live.
-Two-step safety: dry_run=true (default) runs the preflight and describes what will happen; dry_run=false publishes.
-Preflight: every saved page through validate_page, site CSS/JS against the ceiling, breakpoints. Any error BLOCKS the
-publish (fix it first); warnings are listed. After publishing, the live homepage is fetched and checked; success is
-false when it is still broken (e.g. bps = []).`,
+    `Publish the whole site live (every saved page). dry_run=true (default) = preflight (validate_page per page, CSS/JS ceiling, breakpoints; errors BLOCK); dry_run=false publishes, then checks the live homepage.`,
     {
-      dry_run: z.boolean().default(true).describe("Preview (true) or publish for real (false)"),
+      dry_run: z.boolean().default(true).describe("true = preflight only, false = publish"),
     },
     ({ dry_run }) =>
       handle(async () => {

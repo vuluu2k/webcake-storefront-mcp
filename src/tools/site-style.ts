@@ -96,7 +96,7 @@ function parseThemeDescription(d: unknown): { description_vi: string; descriptio
 export function registerSiteStyleTools(server: McpServer, api: WebcakeCmsApi, handle: Handle) {
   server.tool(
     "get_site_info",
-    "Get full site information: name, domain, settings (colors, typography, layout, language, payment methods, etc.) and preview_img — the latest homepage screenshots (1920_1080 desktop / 430_932 mobile), refreshed after publish_site.",
+    "Site name, domain, settings (colors, typography, language, payments) and preview_img (homepage screenshots, refreshed on publish_site).",
     {},
     () =>
       handle(async () => {

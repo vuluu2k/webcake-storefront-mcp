@@ -315,11 +315,11 @@ Example children: [{ "type":"container", "children":[{"type":"image","opts":{...
 
   server.tool(
     "validate_page",
-    "Validate a page source ({ sections: [...] }) against every element's schema. Each message reads `[CODE] #id (type) where: problem → fix`. errors block saving (duplicate/missing ids, renderer-crash shapes…); warnings render wrong (UNKNOWN_KEY invented/misspelled key, STYLE_KEY not a CSS property, TYPE_MISMATCH, BAD_VALUE outside the allowed values, BAD_PARENT, OUTSIDE_FORM, FIELD_NAME, EVENT/BINDING problems…). Repeated warnings are collapsed per code; summary.by_code counts all. Always run this before build_page and fix by code.",
+    "Check a page source ({ sections }) against every element schema. Messages: `[CODE] #id (type) where: problem → fix`. Errors block saving; warnings render wrong. Run before build_page and fix by code.",
     {
       source: z.any().describe("Page source object or JSON string"),
-      page_id: z.string().optional().describe("Judge it as that page's save would: its kind + the site's popups / global sources (dangling event targets and record bindings become errors)"),
-      page_kind: z.enum(["main", "store", "member", "blog", "custom", "error", "maintain"]).optional().describe("Page kind when there is no page yet (build_page type)"),
+      page_id: z.string().optional().describe("Judge like that page's save (kind + popups/global sources; dangling targets become errors)"),
+      page_kind: z.enum(["main", "store", "member", "blog", "custom", "error", "maintain"]).optional().describe("Kind when no page exists yet"),
     },
     ({ source, page_id, page_kind }) =>
       handle(async () => {
@@ -339,34 +339,31 @@ Example children: [{ "type":"container", "children":[{"type":"image","opts":{...
 
   server.tool(
     "build_page",
-    `Create a brand-new page AND set its full content source in one step.
-Two-step safety: call with dry_run=true (default) to validate and preview, then dry_run=false to actually create + save.
-The source must be { sections: [...] } — build sections with new_section. Validation errors block the real save.
-ONE page per site for type main (homepage) / error / maintain, and slugs are unique per site: a duplicate is refused (dry_run reports blocked:true) and you get the existing page_id to edit instead. Only 'custom' pages can be created over and over.`,
+    `Create a new page with its full source ({ sections } from new_section). dry_run=true (default) validates and previews; dry_run=false saves; errors block the save. One page per site for main/error/maintain and unique slugs: a duplicate is refused (blocked:true) with the existing page_id.`,
     {
       name: z.string().describe("Page name"),
-      slug: z.string().describe("URL slug WITHOUT a leading slash, e.g. 'about', 'collections', 'cart'. A leading '/' is stripped automatically (the storefront matches the bare path segment, so '/cart' would 404). Store pages MUST use the conventional slugs: category='collections', product detail='products', cart='cart', checkout='checkout', thank-you='complete'. The homepage needs no slug (pass is_homepage:true)."),
-      source: z.any().describe("Full page source { sections: [...] } (object or JSON string), or the source_ref \"cache:clone-<id>\" from clone_page"),
+      slug: z.string().describe("No leading slash. Store pages MUST use: category=collections, product=products, cart, checkout, thank-you=complete. Homepage: is_homepage:true, no slug needed"),
+      source: z.any().describe("{ sections } object/JSON string, or \"cache:clone-<id>\" from clone_page"),
       type: z
         .enum(PAGE_KINDS)
         .optional()
         .describe(
-          "Page kind. SPECIAL pages need a site data-source enabled — build_page does this automatically: store→use_store (product/cart bindings), member→use_member (customer/order bindings), blog→use_blog, error→use_error, maintain→use_maintain. 'main'/'custom' need nothing. Omit for a normal content page (defaults to 'main' for the homepage).",
+          "Page kind; store/member/blog/error/maintain enable their site data-source automatically. Omit for a normal page",
         ),
-      is_homepage: z.boolean().default(false).describe("Set as the site homepage"),
+      is_homepage: z.boolean().default(false).describe("Make it the homepage"),
       seo: z
         .object({
-          title: z.string().optional().describe("SEO/browser title. Tokens allowed: {{name_page}}, {{name_site}}, {{name_product}}, {{name_category}}."),
-          description: z.string().optional().describe("Meta description (~155 chars)."),
-          keyword: z.string().optional().describe("Comma-separated keywords."),
-          favicon: z.string().optional().describe("Favicon URL (hosted)."),
-          thumbnail: z.string().optional().describe("Social/OG share image URL (hosted)."),
+          title: z.string().optional().describe("Title; tokens {{name_page}} {{name_site}} {{name_product}} {{name_category}}"),
+          description: z.string().optional().describe("~155 chars"),
+          keyword: z.string().optional().describe("Comma-separated"),
+          favicon: z.string().optional().describe("Hosted URL"),
+          thumbnail: z.string().optional().describe("OG image, hosted URL"),
         })
         .optional()
-        .describe("SEO for this page → settings.seo. Without it the page publishes with an EMPTY title/description. For a store page a good default title is '{{name_product}} | {{name_site}}' (product) or '{{name_category}} | {{name_site}}' (category)."),
+        .describe("Without it the page publishes with an EMPTY title/description. Store pages: '{{name_product}} | {{name_site}}' or '{{name_category}} | {{name_site}}'"),
       custom_code: PAGE_CODE_ARG,
-      native_gap: z.string().min(30).optional().describe("Only if custom_code is refused and no native way exists: the need, what you checked, what it lacks."),
-      dry_run: z.boolean().default(true).describe("Preview+validate only (true) or create+save (false)"),
+      native_gap: z.string().min(30).optional().describe("Only if custom_code is refused: the need, what you checked, what it lacks"),
+      dry_run: z.boolean().default(true).describe("true = preview, false = save"),
     },
     ({ name, slug, source, type, is_homepage, seo, custom_code, native_gap, dry_run }) =>
       handle(async () => {

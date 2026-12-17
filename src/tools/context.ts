@@ -107,7 +107,7 @@ export function registerContextTools(server: McpServer, api: WebcakeCmsApi, hand
   );
   server.tool(
     "get_current_context",
-    "Show current connection context: which site_id, API URL, session, and account info. Call this first to confirm you're working on the right site",
+    "Current site_id, API URL, session and account. Call first to confirm the site.",
     {},
     () =>
       handle(async () => {
@@ -137,14 +137,11 @@ export function registerContextTools(server: McpServer, api: WebcakeCmsApi, hand
 
   server.tool(
     "list_my_sites",
-    `List the current account's PERSONAL sites (team sites are not included). Use this to find a site_id before switching.
-filter: "all" = active sites (default), "removed" = sites in trash. Each site has status, published_at (set at
-creation — not proof of publishing), slug, primary domain and has_custom_domain (verified, live, non-default domain).
-For plans use get_site_subscription / count_my_sites.`,
+    `The account's PERSONAL sites (not team sites); find a site_id here before switch_site. published_at is set at creation, not proof of publishing. Plans: get_site_subscription / count_my_sites.`,
     {
       page: z.number().default(1).describe("Page number"),
       limit: z.number().default(20).describe("Items per page"),
-      term: z.string().optional().describe("Search by site name, site id or domain"),
+      term: z.string().optional().describe("Site name, id or domain"),
       filter: z.enum(SITE_FILTERS).optional().describe('"all" (active, default) or "removed" (trash)'),
     },
     ({ page, limit, term, filter }) =>
@@ -175,27 +172,20 @@ For plans use get_site_subscription / count_my_sites.`,
 
   server.tool(
     "create_site",
-    `Create a brand-new storefront site for the current account, then (by default) switch to it
-and return an EMPTY, CLEAN site (no sample products/categories) ready for element composition.
-The backend auto-seeds off-theme sample products + categories (and a sample blog); by default
-this tool DELETES that seed right after creating the site (keep the non-deletable default "All"
-category) so you start from a blank, on-theme store. Pass keep_seed:true to keep the sample data.
-The site has NO pages — after this, compose a homepage from elements: get_build_guide →
-new_section/new_element → build_page (type:'main', is_homepage:true).
-Note: free accounts are limited to 4 sites (creation fails with a quota error past that).`,
+    `Create a site and switch to it; sample data is deleted unless keep_seed:true. It has NO pages: next get_build_guide → new_section → build_page (type:'main', is_homepage:true). Free plan: 4 sites.`,
     {
-      name: z.string().describe("Display name of the new site, e.g. 'My Coffee Shop'"),
+      name: z.string().describe("Site display name"),
       slug: z
         .string()
-        .describe("URL-safe site slug (lowercase letters, digits, hyphens), e.g. 'my-coffee-shop'. Becomes the preview subdomain and must be unique."),
+        .describe("Lowercase letters, digits, hyphens; unique; becomes the preview subdomain"),
       switch_to: z
         .boolean()
         .default(true)
-        .describe("Switch the session to the new site after creating it (saved for next session). Default true."),
+        .describe("Switch to the new site (default true)"),
       keep_seed: z
         .boolean()
         .default(false)
-        .describe("Keep the backend's sample products/categories/blog instead of auto-deleting them. Default false = start from a clean, empty site."),
+        .describe("Keep the sample data (default false = clean site)"),
     },
     ({ name, slug, switch_to, keep_seed }) =>
       handle(async () => {
@@ -264,11 +254,9 @@ Note: free accounts are limited to 4 sites (creation fails with a quota error pa
 
   server.tool(
     "switch_site",
-    `Switch to a different site by site_id. All subsequent tool calls will target the new site.
-The choice is saved to local database — next session will auto-connect to this site.
-Use list_my_sites first to find the site_id`,
+    `Switch the active site (saved for next session). Find site_id with list_my_sites.`,
     {
-      site_id: z.string().describe("The site ID to switch to"),
+      site_id: z.string().describe("Site ID"),
     },
     ({ site_id }) =>
       handle(async () => {
@@ -300,12 +288,11 @@ Use list_my_sites first to find the site_id`,
 
   server.tool(
     "update_auth",
-    `Update authentication credentials. All values are saved to local database — next session auto-restores them.
-Get token and session_id from browser DevTools → Network tab → copy from any API request headers`,
+    `Save credentials (token + session_id from the browser's request headers) for later sessions.`,
     {
-      token: z.string().optional().describe("JWT Bearer token (from Authorization header)"),
-      session_id: z.string().optional().describe("Session ID (from x-session-id header)"),
-      api_url: z.string().optional().describe("API base URL (e.g. https://api.storecake.io)"),
+      token: z.string().optional().describe("JWT Bearer token"),
+      session_id: z.string().optional().describe("x-session-id"),
+      api_url: z.string().optional().describe("API base URL"),
     },
     ({ token, session_id, api_url }) =>
       handle(async () => {
@@ -355,16 +342,9 @@ Get token and session_id from browser DevTools → Network tab → copy from any
 
   server.tool(
     "toggle_confirm_mode",
-    `Toggle update confirmation mode. Controls whether update tools ask for user confirmation before saving.
-- "always_confirm" (default): Shows diff first, requires user approval before saving. Safer.
-- "auto_apply": Applies changes immediately without preview. Faster but riskier.
-Current mode is saved to database and persists across sessions.
-
-Call this tool when the user says things like:
-→ "tự động xác nhận" / "auto confirm" / "không cần hỏi" / "don't ask" / "apply directly" → mode: "auto_apply"
-→ "hỏi trước khi lưu" / "luôn hỏi" / "always ask" / "confirm before saving" / "xác nhận trước" → mode: "always_confirm"`,
+    `Update tools either show a diff and wait for approval ("always_confirm", default) or apply at once ("auto_apply"). Persists. Set on "tự động"/"không cần hỏi" (auto_apply) or "hỏi trước"/"luôn hỏi" (always_confirm).`,
     {
-      mode: z.enum(["always_confirm", "auto_apply"]).describe('Set to "always_confirm" (safe) or "auto_apply" (fast). Map user intent: "tự động"/"auto"/"không cần hỏi" → auto_apply, "hỏi lại"/"confirm"/"luôn hỏi" → always_confirm'),
+      mode: z.enum(["always_confirm", "auto_apply"]).describe("always_confirm | auto_apply"),
     },
     ({ mode }) =>
       handle(async () => {

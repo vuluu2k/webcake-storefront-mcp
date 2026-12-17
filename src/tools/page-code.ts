@@ -87,13 +87,13 @@ export async function writePageCode(api: WebcakeCmsApi, pageId: string, input: P
 }
 
 const codeArgs = {
-  code_custom_css: z.string().optional().describe("CSS for this page (no <style> needed). Target #ELEMENT-ID or .custom_class. \"\" clears."),
-  code_custom_javascript: z.string().optional().describe("Plain JS for this page, NO <script> tag; runs at the end of <body>. \"\" clears."),
-  code_before_head: z.string().optional().describe("HTML for <head> on this page only (<script src>, <link>, <meta>). \"\" clears."),
-  code_before_body: z.string().optional().describe("HTML after this page's content, before its scripts (noscript pixel, widget mount point). \"\" clears."),
+  code_custom_css: z.string().optional().describe("CSS, no <style>; target #ID or .class. \"\" clears"),
+  code_custom_javascript: z.string().optional().describe("JS, no <script>; runs at end of <body>. \"\" clears"),
+  code_before_head: z.string().optional().describe("HTML for <head> (script src, link, meta). \"\" clears"),
+  code_before_body: z.string().optional().describe("HTML after the content, before scripts. \"\" clears"),
 };
 export const PAGE_CODE_ARG = z.object(codeArgs).optional()
-  .describe("Per-page custom code saved with the page (same slots as update_page_custom_code). Last resort — native first.");
+  .describe("Per-page code slots (as update_page_custom_code). Last resort: native first");
 
 export function registerPageCodeTools(server: McpServer, api: WebcakeCmsApi, handle: Handle) {
   server.tool(
