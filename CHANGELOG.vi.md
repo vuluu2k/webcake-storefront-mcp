@@ -5,6 +5,14 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.19.2] - 2026-12-17
+
+### Changed
+- Mô tả tool và gợi ý tham số của `api_find`, `api_get`, `api_call`, `search_images`, `upload_images`, `publish_site`, `validate_page`, `build_page`, `get_context`, `list_my_sites`, `create_site` và các tool lõi khác được rút gọn, tốn ít ngữ cảnh của agent hơn.
+- Mọi tool gốc và tool gộp theo nhóm nay kết thúc mô tả bằng một dòng `Example:` minh hoạ lời gọi với các tham số bắt buộc.
+- Mô tả tool gộp theo nhóm nay cắt tóm tắt từng action ở ranh giới câu hoặc từ (không còn bị cắt giữa chừng sau "e.g."), và các tham số dùng chung `dry_run`, `allow_shrink`, `native_gap` dùng một cách diễn đạt thống nhất.
+- Các tool gốc không chỉ đọc nay khai báo `destructiveHint` tường minh, để client MCP thấy cùng gợi ý an toàn như trước mà không phụ thuộc vào mặc định của đặc tả.
+
 ## [2.19.1] - 2026-12-10
 
 ### Added

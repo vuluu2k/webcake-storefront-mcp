@@ -5,6 +5,14 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.19.2] - 2026-12-17
+
+### Changed
+- Tool descriptions and argument hints across `api_find`, `api_get`, `api_call`, `search_images`, `upload_images`, `publish_site`, `validate_page`, `build_page`, `get_context`, `list_my_sites`, `create_site` and the other core tools are shorter, so they use less of the agent's context.
+- Every native tool and every family tool now ends its description with an `Example:` line showing a call with its required arguments.
+- Family tool descriptions now cut each action summary at a sentence or word boundary (no longer mid-phrase after "e.g."), and the shared `dry_run`, `allow_shrink` and `native_gap` arguments use one consistent wording.
+- Native tools without a read-only annotation now declare `destructiveHint` explicitly, so MCP clients see the same safety hints as before without relying on the spec default.
+
 ## [2.19.1] - 2026-12-10
 
 ### Added
