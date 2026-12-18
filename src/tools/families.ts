@@ -92,8 +92,10 @@ function shallow(s: any): any {
 }
 const shortDesc = (d: string | undefined) => (d ? cutSentence(d, 10, 70) : undefined);
 
-/** "Example: {…}" — a call with the tool's required arguments (else, outside a family, its first one) at typed sample values. */
-export function exampleLine(shape: Record<string, any>, fixed: Record<string, unknown> = {}): string {
+/** A sample call with the tool's required arguments (else, outside a family, its first one) at typed
+ *  sample values. It goes in inputSchema.examples (JSON Schema keyword) — where scanners such as
+ *  verifymcp.io look for usage examples; an "Example:" line in the description is not counted. */
+export function exampleArgs(shape: Record<string, any>, fixed: Record<string, unknown> = {}): Record<string, unknown> {
   const js: any = z.toJSONSchema(z.object(shape), { unrepresentable: "any", io: "input" });
   const props = js.properties ?? {};
   const keys: string[] = js.required?.length ? js.required : Object.keys(fixed).length ? [] : Object.keys(props).slice(0, 1);
@@ -102,7 +104,7 @@ export function exampleLine(shape: Record<string, any>, fixed: Record<string, un
     const p = props[k] ?? {};
     args[k] = p.enum?.[0] ?? p.const ?? ({ number: 1, integer: 1, boolean: true, array: [], object: {} } as any)[p.type] ?? `<${k}>`;
   }
-  return `Example: ${JSON.stringify(args)}`;
+  return args;
 }
 
 /** The union of the members' arguments, all optional, each at its top-level type (each action
@@ -133,8 +135,8 @@ export function familyTool(name: string, purpose: string, members: FamilyMember[
   const byName = new Map(members.map((m) => [m.name, m]));
   const description =
     `${purpose}.\n` +
-    members.map((m) => `- ${m.name}: ${firstSentence(m.description)}`).join("\n") +
-    `\n${exampleLine(members[0].shape, { action: members[0].name })}`;
+    members.map((m) => `- ${m.name}: ${firstSentence(m.description)}`).join("\n");
+  const example = exampleArgs(members[0].shape, { action: members[0].name });
   const shape = {
     action: z.enum(actions).describe("Operation to run"),
     help: z.boolean().optional().describe("Return the action's docs and schema instead of running it"),
@@ -158,7 +160,7 @@ export function familyTool(name: string, purpose: string, members: FamilyMember[
     }
     return m.handler(parsed.data, extra);
   };
-  return { description, shape, handler };
+  return { description, shape, example, handler };
 }
 
 /** Family name for a member tool (for the system prompt / search results). */

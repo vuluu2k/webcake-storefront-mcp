@@ -36,7 +36,7 @@ import { registerApiGatewayTools } from "./api-gateway.js";
 import { registerPageCodeTools } from "./page-code.js";
 import { registerCloneTools } from "./clone.js";
 import { readFileSync } from "node:fs";
-import { FAMILIES, familyTool, exampleLine } from "./families.js";
+import { FAMILIES, familyTool, exampleArgs } from "./families.js";
 
 /** Tool names folded into api_get / api_call → their route (invoke_tool points callers there). */
 const retired: Record<string, string> = (() => {
@@ -160,6 +160,10 @@ export function toolAnnotations(name: string): { readOnlyHint?: boolean; destruc
 
 const errorResult = (text: string): McpResult => ({ content: [{ type: "text", text }], isError: true });
 
+/** A sample call in inputSchema.examples (JSON Schema keyword): where verifymcp.io's usage-examples
+ *  check looks — an "Example:" line in the description scores as no example. */
+const withExample = <T extends z.ZodObject<any>>(schema: T, example: Record<string, unknown>): T => schema.meta({ examples: [example] }) as T;
+
 /** Build a compact capability index (group list with loaded/on-demand tags) to inject into the
  *  system prompt so the model always knows which domains exist and when to use search_tools. */
 export function buildToolGroupIndex(spec?: string): string {
@@ -206,7 +210,7 @@ export function installTools(
     const t = familyTool(fam, purpose, members);
     const ann = members.map((m) => toolAnnotations(m.name));
     const annotations = ann.every((a) => a.readOnlyHint) ? { readOnlyHint: true } : ann.some((a) => a.destructiveHint) ? { readOnlyHint: false, destructiveHint: true } : { readOnlyHint: false, destructiveHint: false };
-    server.registerTool(fam, { description: t.description, inputSchema: z.object(t.shape).strict(), annotations }, t.handler as any);
+    server.registerTool(fam, { description: t.description, inputSchema: withExample(z.object(t.shape).strict(), t.example), annotations }, t.handler as any);
     nativeCount++;
   }
   ENTRIES.set(server, registry);
@@ -214,7 +218,7 @@ export function installTools(
     if (native.has(e.group) && !folded.has(e.name)) {
       // .strict(): an argument the tool doesn't take is REFUSED with its name, not silently
       // dropped (a dropped page_id/site_id made a call act on the wrong page).
-      server.registerTool(e.name, { description: `${e.description}\n${exampleLine(e.shape)}`, inputSchema: z.object(e.shape).strict(), annotations: toolAnnotations(e.name) }, e.handler as any);
+      server.registerTool(e.name, { description: e.description, inputSchema: withExample(z.object(e.shape).strict(), exampleArgs(e.shape)), annotations: toolAnnotations(e.name) }, e.handler as any);
       nativeCount++;
     }
   }
@@ -232,11 +236,9 @@ export function installTools(
     return schemaCache.get(e.name);
   };
 
-  server.tool(
+  server.registerTool(
     "list_tool_groups",
-    "Tool groups, their size, and whether native or via search_tools + invoke_tool.\nExample: {}",
-    {},
-    toolAnnotations("list_tool_groups"),
+    { description: "Tool groups, their size, and whether native or via search_tools + invoke_tool.", inputSchema: withExample(z.object({}), {}), annotations: toolAnnotations("list_tool_groups") },
     () =>
       handle(async () =>
         GROUPS.map((g) => ({
@@ -249,16 +251,17 @@ export function installTools(
       )
   );
 
-  server.tool(
+  server.registerTool(
     "search_tools",
-    `Find tools by keyword in the FULL catalog, including non-native ones (marketing/CRM, translations, media, domains/SEO/shipping, affiliate…). Returns name, group, description, input schema; run with invoke_read_tool or invoke_tool.
-Example: {"query":"affiliate payout","limit":5}`,
     {
-      query: z.string().describe("Keywords"),
-      group: z.string().optional().describe("Group name (list_tool_groups)"),
-      limit: z.number().optional().describe("Max results (default 8)"),
+      description: "Find tools by keyword in the FULL catalog, including non-native ones (marketing/CRM, translations, media, domains/SEO/shipping, affiliate…). Returns name, group, description, input schema; run with invoke_read_tool or invoke_tool.",
+      inputSchema: withExample(z.object({
+        query: z.string().describe("Keywords"),
+        group: z.string().optional().describe("Group name (list_tool_groups)"),
+        limit: z.number().optional().describe("Max results (default 8)"),
+      }), { query: "affiliate payout", limit: 5 }),
+      annotations: toolAnnotations("search_tools"),
     },
-    toolAnnotations("search_tools"),
     ({ query, group, limit }) =>
       handle(async () => {
         const ql = query.toLowerCase();
@@ -338,21 +341,23 @@ Example: {"query":"affiliate payout","limit":5}`,
   // invoke_tool can run writes, so it is never read-only — and clients that gate non-read-only tools
   // behind a human approval (e.g. "ask before running") then stall EVERY on-demand read on a click.
   // invoke_read_tool runs only read-only tools, so it can carry readOnlyHint and be auto-allowed.
-  server.tool(
+  server.registerTool(
     "invoke_read_tool",
-    `Run a read-only tool (readOnlyHint in search_tools) by exact name. Preferred for lookups; refuses tools that change data.
-Example: {"name":"list_customers","arguments":{"page":1}}`,
-    gatewayArgs,
-    { readOnlyHint: true },
+    {
+      description: "Run a read-only tool (readOnlyHint in search_tools) by exact name. Preferred for lookups; refuses tools that change data.",
+      inputSchema: withExample(z.object(gatewayArgs), { name: "list_customers", arguments: { page: 1 } }),
+      annotations: { readOnlyHint: true },
+    },
     ({ name, arguments: args }) => runTool(name, args, true)
   );
 
-  server.tool(
+  server.registerTool(
     "invoke_tool",
-    `Run any tool by exact name (find it with search_tools); arguments are validated. Read-only: prefer invoke_read_tool.
-Example: {"name":"upsert_customer_tag","arguments":{"name":"VIP"}}`,
-    gatewayArgs,
-    toolAnnotations("invoke_tool"), // runs any tool, so never read-only
+    {
+      description: "Run any tool by exact name (find it with search_tools); arguments are validated. Read-only: prefer invoke_read_tool.",
+      inputSchema: withExample(z.object(gatewayArgs), { name: "upsert_customer_tag", arguments: { name: "VIP" } }),
+      annotations: toolAnnotations("invoke_tool"), // runs any tool, so never read-only
+    },
     ({ name, arguments: args }) => runTool(name, args, false)
   );
 

@@ -1,0 +1,1398 @@
+{
+ "tokens": 15138,
+ "tools": {
+  "page": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_pages",
+      "create_page",
+      "update_page",
+      "delete_page",
+      "get_page_source",
+      "update_page_source",
+      "list_page_contents",
+      "update_page_content",
+      "preview_page"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "any"
+    },
+    "slug": {
+     "type": "any"
+    },
+    "type": {
+     "type": "any"
+    },
+    "is_homepage": {
+     "type": "any"
+    },
+    "seo": {
+     "type": "any"
+    },
+    "page_id": {
+     "type": "any"
+    },
+    "settings": {
+     "type": "any"
+    },
+    "source": {
+     "type": "any"
+    },
+    "custom_code": {
+     "type": "any"
+    },
+    "native_gap": {
+     "type": "any"
+    },
+    "allow_shrink": {
+     "type": "any"
+    },
+    "language_code": {
+     "type": "any"
+    },
+    "content": {
+     "type": "any"
+    },
+    "meta_tags": {
+     "type": "any"
+    },
+    "widths": {
+     "type": "any"
+    },
+    "full_page": {
+     "type": "any"
+    }
+   }
+  },
+  "page_element": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "search_page_elements",
+      "get_page_element",
+      "update_page_element",
+      "update_page_elements",
+      "add_section"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "page_id": {
+     "type": "any"
+    },
+    "type": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    },
+    "custom_class": {
+     "type": "any"
+    },
+    "text": {
+     "type": "any"
+    },
+    "has_custom_class": {
+     "type": "any"
+    },
+    "has_bind": {
+     "type": "any"
+    },
+    "has_events": {
+     "type": "any"
+    },
+    "limit": {
+     "type": "any"
+    },
+    "element_id": {
+     "type": "any"
+    },
+    "dry_run": {
+     "type": "any"
+    },
+    "style": {
+     "type": "any"
+    },
+    "config": {
+     "type": "any"
+    },
+    "specials": {
+     "type": "any"
+    },
+    "events": {
+     "type": "any"
+    },
+    "bindings": {
+     "type": "any"
+    },
+    "responsive": {
+     "type": "any"
+    },
+    "allow_shrink": {
+     "type": "any"
+    },
+    "updates": {
+     "type": "any"
+    },
+    "section": {
+     "type": "any"
+    },
+    "template": {
+     "type": "any"
+    }
+   }
+  },
+  "page_draft": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "start_page_draft",
+      "add_draft_section",
+      "get_page_draft",
+      "list_page_drafts",
+      "commit_page_draft",
+      "clear_page_draft"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "any"
+    },
+    "slug": {
+     "type": "any"
+    },
+    "type": {
+     "type": "any"
+    },
+    "is_homepage": {
+     "type": "any"
+    },
+    "seo": {
+     "type": "any"
+    },
+    "draft_id": {
+     "type": "any"
+    },
+    "section": {
+     "type": "any"
+    },
+    "dry_run": {
+     "type": "any"
+    }
+   }
+  },
+  "builder_ref": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "get_build_guide",
+      "get_intake_guide",
+      "list_elements",
+      "get_element",
+      "list_events",
+      "list_bindings",
+      "get_page_schema",
+      "list_section_templates"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "type": {
+     "type": "any"
+    },
+    "category_id": {
+     "type": "any"
+    },
+    "term": {
+     "type": "any"
+    },
+    "page": {
+     "type": "any"
+    },
+    "limit": {
+     "type": "any"
+    }
+   }
+  },
+  "clone": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "clone_page",
+      "review_clone",
+      "audit_page",
+      "get_clone_script",
+      "ingest_url",
+      "ingest_html"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "url": {
+     "type": "any"
+    },
+    "snapshot": {
+     "type": "any"
+    },
+    "width": {
+     "type": "any"
+    },
+    "skip_chrome": {
+     "type": "any"
+    },
+    "rehost_images": {
+     "type": "any"
+    },
+    "source_url": {
+     "type": "any"
+    },
+    "clone_url": {
+     "type": "any"
+    },
+    "source": {
+     "type": "any"
+    },
+    "clone": {
+     "type": "any"
+    },
+    "max_issues": {
+     "type": "any"
+    },
+    "page": {
+     "type": "any"
+    },
+    "html": {
+     "type": "any"
+    }
+   }
+  },
+  "compose": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "new_element",
+      "new_section",
+      "new_row",
+      "new_page_skeleton"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "type": {
+     "type": "any"
+    },
+    "opts": {
+     "type": "any"
+    },
+    "children": {
+     "type": "any"
+    },
+    "section_opts": {
+     "type": "any"
+    },
+    "column_gap": {
+     "type": "any"
+    },
+    "row_gap": {
+     "type": "any"
+    },
+    "col_widths": {
+     "type": "any"
+    },
+    "collapse": {
+     "type": "any"
+    },
+    "hug": {
+     "type": "any"
+    },
+    "container_opts": {
+     "type": "any"
+    }
+   }
+  },
+  "global_source": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_global_sources",
+      "get_global_source_detail",
+      "create_global_source",
+      "update_global_source",
+      "delete_global_source",
+      "search_global_source_elements",
+      "get_global_source_element",
+      "update_global_source_element",
+      "update_global_source_elements",
+      "get_global_source_contents",
+      "update_global_source_contents"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "component": {
+     "type": "any"
+    },
+    "global_source_id": {
+     "type": "any"
+    },
+    "source": {
+     "type": "any"
+    },
+    "type": {
+     "type": "any"
+    },
+    "allow_shrink": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    },
+    "custom_class": {
+     "type": "any"
+    },
+    "text": {
+     "type": "any"
+    },
+    "has_custom_class": {
+     "type": "any"
+    },
+    "has_bind": {
+     "type": "any"
+    },
+    "has_events": {
+     "type": "any"
+    },
+    "limit": {
+     "type": "any"
+    },
+    "element_id": {
+     "type": "any"
+    },
+    "dry_run": {
+     "type": "any"
+    },
+    "style": {
+     "type": "any"
+    },
+    "config": {
+     "type": "any"
+    },
+    "specials": {
+     "type": "any"
+    },
+    "events": {
+     "type": "any"
+    },
+    "bindings": {
+     "type": "any"
+    },
+    "responsive": {
+     "type": "any"
+    },
+    "updates": {
+     "type": "any"
+    },
+    "contents": {
+     "type": "any"
+    }
+   }
+  },
+  "global_section": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_global_sections",
+      "get_global_section",
+      "create_global_section",
+      "delete_global_section",
+      "search_global_section_elements",
+      "get_global_section_element"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "global_section_id": {
+     "type": "any"
+    },
+    "raw": {
+     "type": "any"
+    },
+    "type": {
+     "type": "any"
+    },
+    "name": {
+     "type": "any"
+    },
+    "section": {
+     "type": "any"
+    },
+    "page_ids": {
+     "type": "any"
+    },
+    "dry_run": {
+     "type": "any"
+    },
+    "section_id": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    },
+    "custom_class": {
+     "type": "any"
+    },
+    "text": {
+     "type": "any"
+    },
+    "has_custom_class": {
+     "type": "any"
+    },
+    "has_bind": {
+     "type": "any"
+    },
+    "has_events": {
+     "type": "any"
+    },
+    "limit": {
+     "type": "any"
+    },
+    "element_id": {
+     "type": "any"
+    }
+   }
+  },
+  "site_code": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "get_site_custom_code",
+      "update_site_custom_code",
+      "append_site_custom_code",
+      "get_page_custom_code",
+      "update_page_custom_code"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "fields": {
+     "type": "any"
+    },
+    "include_guide": {
+     "type": "any"
+    },
+    "code_before_head": {
+     "type": "any"
+    },
+    "code_before_body": {
+     "type": "any"
+    },
+    "code_custom_css": {
+     "type": "any"
+    },
+    "code_custom_javascript": {
+     "type": "any"
+    },
+    "native_gap": {
+     "type": "any"
+    },
+    "allow_shrink": {
+     "type": "any"
+    },
+    "field": {
+     "type": "any"
+    },
+    "code": {
+     "type": "any"
+    },
+    "position": {
+     "type": "any"
+    },
+    "page_id": {
+     "type": "any"
+    },
+    "mode": {
+     "type": "any"
+    },
+    "dry_run": {
+     "type": "any"
+    }
+   }
+  },
+  "theme": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_themes",
+      "semantic_search_themes",
+      "list_template_themes",
+      "create_site_from_template"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "query": {
+     "type": "any"
+    },
+    "limit": {
+     "type": "any"
+    },
+    "q": {
+     "type": "any"
+    },
+    "page": {
+     "type": "any"
+    },
+    "lang": {
+     "type": "any"
+    },
+    "name": {
+     "type": "any"
+    },
+    "theme_id": {
+     "type": "any"
+    },
+    "slug": {
+     "type": "any"
+    },
+    "switch_to": {
+     "type": "any"
+    }
+   }
+  },
+  "product": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_products",
+      "get_product",
+      "create_product",
+      "update_product",
+      "delete_product",
+      "set_product_published"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "page": {
+     "type": "any"
+    },
+    "limit": {
+     "type": "any"
+    },
+    "term": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    },
+    "name": {
+     "type": "any"
+    },
+    "price": {
+     "type": "any"
+    },
+    "original_price": {
+     "type": "any"
+    },
+    "stock": {
+     "type": "any"
+    },
+    "sku": {
+     "type": "any"
+    },
+    "images": {
+     "type": "any"
+    },
+    "description": {
+     "type": "any"
+    },
+    "short_description": {
+     "type": "any"
+    },
+    "category_ids": {
+     "type": "any"
+    },
+    "attributes": {
+     "type": "any"
+    },
+    "variations": {
+     "type": "any"
+    },
+    "product_id": {
+     "type": "any"
+    },
+    "is_published": {
+     "type": "any"
+    },
+    "seo": {
+     "type": "any"
+    },
+    "product_ids": {
+     "type": "any"
+    }
+   }
+  },
+  "product_category": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_categories",
+      "create_product_category",
+      "update_product_category",
+      "delete_product_category"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "name": {
+     "type": "any"
+    },
+    "image": {
+     "type": "any"
+    },
+    "description": {
+     "type": "any"
+    },
+    "parent_id": {
+     "type": "any"
+    },
+    "slug": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    },
+    "hidden": {
+     "type": "any"
+    },
+    "seo": {
+     "type": "any"
+    },
+    "ids": {
+     "type": "any"
+    }
+   }
+  },
+  "promotion": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_promotions",
+      "search_promotions",
+      "get_promotion",
+      "get_promotion_items",
+      "get_active_promotions",
+      "list_combos",
+      "get_combo_items"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "include_guide": {
+     "type": "any"
+    },
+    "term": {
+     "type": "any"
+    },
+    "type": {
+     "type": "any"
+    },
+    "status": {
+     "type": "any"
+    },
+    "is_activated": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    },
+    "page": {
+     "type": "any"
+    },
+    "limit": {
+     "type": "any"
+    },
+    "combo_product_id": {
+     "type": "any"
+    },
+    "is_variation_bonus": {
+     "type": "any"
+    }
+   }
+  },
+  "order": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_orders",
+      "get_order",
+      "list_customers",
+      "find_customer"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "page": {
+     "type": "any"
+    },
+    "limit": {
+     "type": "any"
+    },
+    "status": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    },
+    "term": {
+     "type": "any"
+    },
+    "by": {
+     "type": "any"
+    },
+    "value": {
+     "type": "any"
+    }
+   }
+  },
+  "blog": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_articles",
+      "get_article",
+      "create_article",
+      "update_article",
+      "delete_article",
+      "create_blog_category",
+      "update_blog_category"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "page": {
+     "type": "any"
+    },
+    "limit": {
+     "type": "any"
+    },
+    "category_id": {
+     "type": "any"
+    },
+    "term": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    },
+    "name": {
+     "type": "any"
+    },
+    "content": {
+     "type": "any"
+    },
+    "summary": {
+     "type": "any"
+    },
+    "images": {
+     "type": "any"
+    },
+    "category_ids": {
+     "type": "any"
+    },
+    "slug": {
+     "type": "any"
+    },
+    "remove_category_ids": {
+     "type": "any"
+    },
+    "tags": {
+     "type": "any"
+    },
+    "is_hidden": {
+     "type": "any"
+    },
+    "published_at": {
+     "type": "any"
+    },
+    "seo": {
+     "type": "any"
+    },
+    "ids": {
+     "type": "any"
+    },
+    "image": {
+     "type": "any"
+    },
+    "description": {
+     "type": "any"
+    }
+   }
+  },
+  "collection": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_collections",
+      "get_collection",
+      "create_collection",
+      "update_collection_columns",
+      "delete_collection",
+      "query_collection_records"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "page": {
+     "type": "any"
+    },
+    "limit": {
+     "type": "any"
+    },
+    "term": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    },
+    "name": {
+     "type": "any"
+    },
+    "table_name": {
+     "type": "any"
+    },
+    "columns": {
+     "type": "any"
+    },
+    "collection_id": {
+     "type": "any"
+    },
+    "where": {
+     "type": "any"
+    },
+    "order_by": {
+     "type": "any"
+    }
+   }
+  },
+  "cms_function": {
+   "required": [],
+   "props": {
+    "action": {
+     "type": "any"
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "overview": {
+     "type": "any"
+    },
+    "include_guide": {
+     "type": "any"
+    },
+    "function_names": {
+     "type": "any"
+    },
+    "function_name": {
+     "type": "any"
+    },
+    "code": {
+     "type": "any"
+    },
+    "content": {
+     "type": "any"
+    },
+    "name": {
+     "type": "any"
+    },
+    "type": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    },
+    "cms_file_id": {
+     "type": "any"
+    },
+    "is_public": {
+     "type": "any"
+    },
+    "version_id": {
+     "type": "any"
+    },
+    "method": {
+     "type": "any"
+    },
+    "params": {
+     "type": "any"
+    }
+   }
+  },
+  "app": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_apps",
+      "get_app",
+      "install_app",
+      "uninstall_app"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "type": {
+     "type": "any"
+    },
+    "app": {
+     "type": "any"
+    },
+    "is_active": {
+     "type": "any"
+    },
+    "id": {
+     "type": "any"
+    }
+   }
+  },
+  "cached_result": {
+   "required": [
+    "action"
+   ],
+   "props": {
+    "action": {
+     "enum": [
+      "list_cached_results",
+      "read_cached_result"
+     ]
+    },
+    "help": {
+     "type": "boolean"
+    },
+    "cache_id": {
+     "type": "any"
+    },
+    "offset": {
+     "type": "any"
+    },
+    "length": {
+     "type": "any"
+    }
+   }
+  },
+  "get_current_context": {
+   "required": [],
+   "props": {}
+  },
+  "list_my_sites": {
+   "required": [],
+   "props": {
+    "page": {
+     "type": "number"
+    },
+    "limit": {
+     "type": "number"
+    },
+    "term": {
+     "type": "string"
+    },
+    "filter": {
+     "enum": [
+      "all",
+      "removed"
+     ]
+    }
+   }
+  },
+  "create_site": {
+   "required": [
+    "name",
+    "slug"
+   ],
+   "props": {
+    "name": {
+     "type": "string"
+    },
+    "slug": {
+     "type": "string"
+    },
+    "switch_to": {
+     "type": "boolean"
+    },
+    "keep_seed": {
+     "type": "boolean"
+    }
+   }
+  },
+  "switch_site": {
+   "required": [
+    "site_id"
+   ],
+   "props": {
+    "site_id": {
+     "type": "string"
+    }
+   }
+  },
+  "update_auth": {
+   "required": [],
+   "props": {
+    "token": {
+     "type": "string"
+    },
+    "session_id": {
+     "type": "string"
+    },
+    "api_url": {
+     "type": "string"
+    }
+   }
+  },
+  "toggle_confirm_mode": {
+   "required": [
+    "mode"
+   ],
+   "props": {
+    "mode": {
+     "enum": [
+      "always_confirm",
+      "auto_apply"
+     ]
+    }
+   }
+  },
+  "get_site_info": {
+   "required": [],
+   "props": {}
+  },
+  "get_source_cart": {
+   "required": [],
+   "props": {}
+  },
+  "validate_page": {
+   "required": [
+    "source"
+   ],
+   "props": {
+    "source": {
+     "type": "any"
+    },
+    "page_id": {
+     "type": "string"
+    },
+    "page_kind": {
+     "enum": [
+      "main",
+      "store",
+      "member",
+      "blog",
+      "custom",
+      "error",
+      "maintain"
+     ]
+    }
+   }
+  },
+  "build_page": {
+   "required": [
+    "name",
+    "slug",
+    "source"
+   ],
+   "props": {
+    "name": {
+     "type": "string"
+    },
+    "slug": {
+     "type": "string"
+    },
+    "source": {
+     "type": "any"
+    },
+    "type": {
+     "enum": [
+      "main",
+      "store",
+      "member",
+      "blog",
+      "custom",
+      "error",
+      "maintain"
+     ]
+    },
+    "is_homepage": {
+     "type": "boolean"
+    },
+    "seo": {
+     "type": "object"
+    },
+    "custom_code": {
+     "type": "object"
+    },
+    "native_gap": {
+     "type": "string"
+    },
+    "dry_run": {
+     "type": "boolean"
+    }
+   }
+  },
+  "search_images": {
+   "required": [
+    "query"
+   ],
+   "props": {
+    "query": {
+     "type": "string"
+    },
+    "per_page": {
+     "type": "number"
+    },
+    "orientation": {
+     "enum": [
+      "landscape",
+      "portrait",
+      "square"
+     ]
+    },
+    "upload": {
+     "type": "boolean"
+    }
+   }
+  },
+  "upload_images": {
+   "required": [
+    "urls"
+   ],
+   "props": {
+    "urls": {
+     "type": "array"
+    },
+    "dry_run": {
+     "type": "boolean"
+    }
+   }
+  },
+  "publish_site": {
+   "required": [],
+   "props": {
+    "dry_run": {
+     "type": "boolean"
+    }
+   }
+  },
+  "api_find": {
+   "required": [],
+   "props": {
+    "query": {
+     "type": "string"
+    },
+    "id": {
+     "type": "string"
+    },
+    "method": {
+     "enum": [
+      "GET",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE"
+     ]
+    },
+    "limit": {
+     "type": "integer"
+    }
+   }
+  },
+  "api_get": {
+   "required": [],
+   "props": {
+    "id": {
+     "type": "string"
+    },
+    "method": {
+     "enum": [
+      "GET",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE",
+      "ANY"
+     ]
+    },
+    "path": {
+     "type": "string"
+    },
+    "path_params": {
+     "type": "object"
+    },
+    "query": {
+     "type": "object"
+    },
+    "pick": {
+     "type": "array"
+    },
+    "max_items": {
+     "type": "integer"
+    }
+   }
+  },
+  "api_call": {
+   "required": [],
+   "props": {
+    "id": {
+     "type": "string"
+    },
+    "method": {
+     "enum": [
+      "GET",
+      "POST",
+      "PUT",
+      "PATCH",
+      "DELETE",
+      "ANY"
+     ]
+    },
+    "path": {
+     "type": "string"
+    },
+    "path_params": {
+     "type": "object"
+    },
+    "query": {
+     "type": "object"
+    },
+    "pick": {
+     "type": "array"
+    },
+    "max_items": {
+     "type": "integer"
+    },
+    "body": {
+     "type": "any"
+    },
+    "dry_run": {
+     "type": "boolean"
+    }
+   }
+  },
+  "list_tool_groups": {
+   "required": [],
+   "props": {}
+  },
+  "search_tools": {
+   "required": [
+    "query"
+   ],
+   "props": {
+    "query": {
+     "type": "string"
+    },
+    "group": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "number"
+    }
+   }
+  },
+  "invoke_read_tool": {
+   "required": [
+    "name"
+   ],
+   "props": {
+    "name": {
+     "type": "string"
+    },
+    "arguments": {
+     "type": "object"
+    }
+   }
+  },
+  "invoke_tool": {
+   "required": [
+    "name"
+   ],
+   "props": {
+    "name": {
+     "type": "string"
+    },
+    "arguments": {
+     "type": "object"
+    }
+   }
+  }
+ }
+}
