@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.19.3] - 2026-12-18
+
+### Changed
+- Ví dụ sử dụng của mỗi tool nay nằm trong `inputSchema.examples` thay vì dòng `Example:` ở cuối mô tả, để client MCP và verifymcp đọc được như ví dụ thật và mô tả tool ngắn gọn hơn.
+
 ## [2.19.2] - 2026-12-17
 
 ### Changed
