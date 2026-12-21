@@ -16,7 +16,7 @@ import type { WebcakeCmsApi } from "./api.js";
 import { runWithConfigScope, type ConfigScope } from "./db.js";
 import { accountOf, loadPrefs, savePref } from "./persistence/prefs.js";
 import { makeApi, resolveEnv, ENVIRONMENTS, DEFAULT_ENV } from "./config.js";
-import { landingHtml, faviconSvg, ogImageSvg, normalizeLang, ICON_PNG } from "./web-guide.js";
+import { landingHtml, faviconSvg, ogImageSvg, normalizeLang, ICON_PNG, OG_PNG } from "./web-guide.js";
 import { privacyHtml, termsHtml } from "./legal.js";
 import { enableSsrfGuard } from "./ssrf.js";
 import {
@@ -478,6 +478,16 @@ export async function startHttpServer(port: number): Promise<void> {
     }
 
     // ---- OG social card ----
+    if (req.method === "GET" && path === "/og.png") {
+      if (OG_PNG) {
+        res.writeHead(200, { "content-type": "image/png", "cache-control": "public, max-age=86400" });
+        res.end(OG_PNG);
+      } else {
+        res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" });
+        res.end(ogImageSvg());
+      }
+      return;
+    }
     if (req.method === "GET" && path === "/og.svg") {
       res.writeHead(200, { "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" });
       res.end(ogImageSvg());

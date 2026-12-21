@@ -54,7 +54,7 @@ src/                — TypeScript source (strict); compiles to dist/
   server.ts         — createServer(api): builds McpServer, registers every tool module, exposes Handle type
   config.ts         — env presets + resolveSettings() + makeApi() (overrides > env > saved db)
   install.ts        — merges MCP config into every detected IDE's file (keeps a backup; VS Code uses `servers`)
-  web-guide.ts      — marketing page at GET /; web-guide-scene.ts holds its base CSS (webcake-landing-mcp has its own brand PAGE_CSS in web-guide.ts)
+  web-guide.ts      — marketing page at GET /; its PAGE_CSS is the same brand design system as webcake-landing-mcp's web-guide.ts (both repos), og.png = ogImageSvg() rendered
   guide-video.ts    — two narrated install videos on GET / (link / npx tabs; assets/guide/, built by scripts/make-guide-video.mjs: ElevenLabs voice + real recordings + headless Chrome + ffmpeg); /guide/<file> served with Range; Docker image copies assets/guide, npm package does not. Same file in both repos
   guide-features.ts — "useful features" grid with an animated SVG per cell + "What's new" list from changelog.json. Same file in both repos
   auth/login.ts     — loopback browser login → builderx_spa /mcp-storefront → saves token + session_id to the local db
