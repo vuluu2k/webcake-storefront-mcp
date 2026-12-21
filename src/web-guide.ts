@@ -312,11 +312,12 @@ const T: Record<Lang, Strings> = {
         h: "Claude trên web (claude.ai) hoặc app Claude trên máy tính",
         sub: "Cách dễ nhất. Làm giống nhau trên trình duyệt và trên app Claude cho máy tính.",
         steps: [
-          ["<b>Mở Claude</b>, vào <b>Cài đặt (Settings)</b> rồi chọn <b>Trình kết nối (Connectors)</b>.", "danh sách trình kết nối của bạn."],
-          ["<b>Bấm “Thêm trình kết nối tùy chỉnh” (Add custom connector).</b>", "một ô hỏi tên và đường link."],
-          ['<b>Điền tên</b> <code class="inl">WebCake Storefront</code> và <b>dán đường link kết nối</b> này:{URLBOX}', "tên và đường link đã nằm trong ô."],
-          ["<b>Bấm “Thêm” (Add)</b>, rồi bấm <b>“Kết nối” (Connect)</b> cạnh WebCake Storefront.", "trang đăng nhập WebCake mở ra."],
-          ["<b>Đăng nhập WebCake</b> và bấm <b>“Cho phép”</b>.", "quay lại Claude, WebCake Storefront ghi là đã kết nối. Xong! Hãy thử nói “Tạo cho tôi trang sản phẩm…”."],
+          ["<b>Copy đường link kết nối</b>:{URLBOX}", "nút đổi thành “Đã copy”."],
+          ["<b>Mở claude.ai</b> (hoặc app Claude), bấm <b>Plugins</b> ở thanh bên trái.", "trang Plugins."],
+          ["<b>Bấm Add</b> (góc trên bên phải) rồi chọn <b>Add custom connector</b>.", "một ô hỏi đường link."],
+          ["<b>Dán đường link</b> vào ô <b>Server URL</b> rồi bấm <b>Continue</b>.", "ô Name và mục Sign-in method."],
+          ['<b>Ở ô Name, đặt tên</b>, ví dụ <code class="inl">WebCake Storefront</code>. Mục Sign-in method tự để OAuth, không cần đổi. Bấm <b>Add</b>.', "trang WebCake tự mở ra."],
+          ["<b>Bấm “Kết nối”</b> trên trang WebCake. Chưa đăng nhập WebCake thì đăng nhập trước.", "thông báo “Connected to …” và WebCake có trong <i>Plugins → Your plugins</i>. Xong! Hãy thử nói “Tạo cho tôi trang sản phẩm…”."],
         ],
       },
       {
@@ -326,9 +327,10 @@ const T: Record<Lang, Strings> = {
         sub: "Làm trên trình duyệt ở chatgpt.com. App ChatGPT trên điện thoại chưa thêm được kết nối này.",
         steps: [
           ["<b>Copy đường link kết nối</b>:{URLBOX}", "nút đổi thành “Đã copy”."],
-          ['<b>Mở <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a></b> (Plugins) rồi bấm dấu <b>+</b>.', "danh sách plugin và nút thêm mới."],
-          ["<b>Chọn “Add custom MCP server”</b>, gõ tên <code class=\"inl\">WebCake Storefront</code>, dán đường link và chọn đăng nhập kiểu <b>OAuth</b>.", "tên và đường link đã nằm trong ô."],
-          ["<b>Bấm “Kết nối” (Connect)</b>, đăng nhập WebCake rồi bấm <b>“Cho phép”</b>.", "WebCake Storefront có trong danh sách plugin, kèm dấu ✓."],
+          ['<b>Mở <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a></b> (Plugin), bấm <b>Thêm</b> rồi chọn <b>Thêm server MCP tùy chỉnh</b>.', "các ô Tên, Kết nối và Xác thực."],
+          ['<b>Điền Tên</b> <code class="inl">WebCake Storefront</code>, <b>dán đường link</b> vào ô Kết nối, chọn Xác thực <b>OAuth</b>.', "đủ tên, đường link và OAuth."],
+          ["<b>Tích “Tôi hiểu và muốn tiếp tục”</b> rồi bấm <b>Tạo dưới dạng plugin</b>.", "nút “Tiếp tục đến WebCake …”."],
+          ["<b>Bấm “Tiếp tục đến WebCake …”</b>, rồi trên trang WebCake <b>bấm “Kết nối”</b> (chưa đăng nhập thì đăng nhập trước).", "WebCake Storefront có trong danh sách plugin, mục “Cá nhân”."],
         ],
         foot: "Bản ChatGPT cũ hơn để mục này ở <i>Settings → Apps &amp; Connectors → Advanced</i> (bật Developer mode).",
       },
@@ -342,7 +344,7 @@ const T: Record<Lang, Strings> = {
           ["<b>Copy đường link kết nối</b>:{URLBOX}", "nút đổi thành “Đã copy”."],
           ["<b>Mở Gemini</b>, vào <b>Trình kết nối (Connectors)</b> rồi bấm <b>“+ Custom”</b>.", "một ô để dán đường link."],
           ["<b>Dán đường link</b>, bấm <b>Next</b>, rồi tích đồng ý thông báo của Google.", "nút Connect hiện ra."],
-          ["<b>Bấm “Kết nối” (Connect)</b>, đăng nhập WebCake rồi bấm <b>“Cho phép”</b>.", "WebCake Storefront có trong danh sách trình kết nối."],
+          ["<b>Bấm “Kết nối” (Connect)</b> trong Gemini, rồi trên trang WebCake <b>bấm “Kết nối”</b> (chưa đăng nhập thì đăng nhập trước).", "WebCake Storefront có trong danh sách trình kết nối."],
         ],
         foot: "Dùng Gemini CLI? Chạy lệnh này rồi gõ <code class=\"inl\">/mcp auth webcake-storefront</code>:{GEMINI_CMD}",
       },
@@ -355,7 +357,7 @@ const T: Record<Lang, Strings> = {
           ["<b>Mở Terminal</b>, dán lệnh này rồi nhấn Enter:{CC_CMD}", "Claude Code báo đã thêm webcake-storefront."],
           ['<b>Mở Claude Code</b>, gõ <code class="inl">/mcp</code> rồi nhấn Enter.', "danh sách kết nối; webcake-storefront đang chờ đăng nhập."],
           ["<b>Chọn webcake-storefront</b>, rồi chọn <b>Authenticate</b>.", "trình duyệt mở trang đăng nhập WebCake."],
-          ["<b>Đăng nhập WebCake</b> và bấm <b>“Cho phép”</b>.", "quay lại Claude Code, webcake-storefront ghi là connected (đã kết nối)."],
+          ["<b>Bấm “Kết nối”</b> trên trang WebCake (chưa đăng nhập thì đăng nhập trước).", "quay lại Claude Code, webcake-storefront ghi là connected (đã kết nối)."],
         ],
       },
       {
@@ -367,7 +369,7 @@ const T: Record<Lang, Strings> = {
           ['<b>Mở file kết nối của app</b>. Cursor: <code class="inl">~/.cursor/mcp.json</code> (dùng cho mọi dự án). VS Code: <code class="inl">.vscode/mcp.json</code> trong thư mục dự án.', "file mở ra (chưa có thì tạo file mới với đúng tên đó)."],
           ["<b>Dán đoạn của app bạn rồi lưu file.</b> Cursor:{CURSOR_JSON}VS Code:{VSCODE_JSON}", "webcake-storefront có trong danh sách MCP của app. File đã có kết nối khác thì chỉ thêm dòng webcake-storefront vào trong."],
           ["<b>Bấm nút đăng nhập</b> cạnh webcake-storefront: trong Cursor ở <i>Settings → MCP</i>; VS Code tự hỏi ở lần dùng đầu, bấm đồng ý.", "trang đăng nhập WebCake mở ra."],
-          ["<b>Đăng nhập WebCake</b> và bấm <b>“Cho phép”</b>.", "webcake-storefront ghi là đã kết nối và có danh sách công cụ."],
+          ["<b>Bấm “Kết nối”</b> trên trang WebCake (chưa đăng nhập thì đăng nhập trước).", "webcake-storefront ghi là đã kết nối và có danh sách công cụ."],
         ],
       },
       {
@@ -378,7 +380,7 @@ const T: Record<Lang, Strings> = {
         steps: [
           ["<b>Tìm chỗ thêm kết nối</b> trong app, thường ở <i>Settings</i>, mục <i>MCP</i> hoặc <i>Connectors</i>. Chọn loại kết nối bằng đường link (HTTP).", "một ô để dán đường link."],
           ['<b>Dán đường link kết nối</b>:{URLBOX}Windsurf thì dán đoạn này vào file <code class="inl">~/.codeium/windsurf/mcp_config.json</code>:{WINDSURF_JSON}', "webcake-storefront có trong danh sách kết nối."],
-          ["<b>Bấm nút Kết nối hoặc Đăng nhập</b> app hiện ra, đăng nhập WebCake rồi bấm <b>“Cho phép”</b>.", "app báo webcake-storefront đã kết nối."],
+          ["<b>Bấm nút Kết nối hoặc Đăng nhập</b> app hiện ra, rồi trên trang WebCake <b>bấm “Kết nối”</b>.", "app báo webcake-storefront đã kết nối."],
         ],
       },
     ],
@@ -555,11 +557,12 @@ const T: Record<Lang, Strings> = {
         h: "Claude on the web (claude.ai) or the Claude desktop app",
         sub: "The easiest way. It works the same in the browser and in the Claude desktop app.",
         steps: [
-          ["<b>Open Claude</b>, go to <b>Settings</b> and choose <b>Connectors</b>.", "your list of connectors."],
-          ["<b>Click “Add custom connector”.</b>", "a box asking for a name and a link."],
-          ['<b>Type the name</b> <code class="inl">WebCake Storefront</code> and <b>paste this connection link</b>:{URLBOX}', "the name and the link are in the box."],
-          ["<b>Click “Add”</b>, then click <b>“Connect”</b> next to WebCake Storefront.", "the WebCake sign-in page opens."],
-          ["<b>Sign in to WebCake</b> and click <b>“Allow”</b>.", "back in Claude, WebCake Storefront shows as connected. Done! Try saying “Create a product page for…”."],
+          ["<b>Copy the connection link</b>:{URLBOX}", "the button changes to “Copied”."],
+          ["<b>Open claude.ai</b> (or the Claude app) and click <b>Plugins</b> in the left sidebar.", "the Plugins page."],
+          ["<b>Click Add</b> (top right) and choose <b>Add custom connector</b>.", "a box asking for the link."],
+          ["<b>Paste the link</b> into <b>Server URL</b> and click <b>Continue</b>.", "a Name box and the Sign-in method."],
+          ['<b>Type a Name</b>, for example <code class="inl">WebCake Storefront</code>. Sign-in method is already OAuth; leave it. Click <b>Add</b>.', "the WebCake page opens by itself."],
+          ["<b>Click “Connect”</b> on the WebCake page. Sign in to WebCake first if asked.", "a “Connected to …” message, and WebCake in <i>Plugins → Your plugins</i>. Done! Try saying “Create a product page for…”."],
         ],
       },
       {
@@ -569,9 +572,10 @@ const T: Record<Lang, Strings> = {
         sub: "Do this in the browser at chatgpt.com. The ChatGPT phone app can’t add this connection yet.",
         steps: [
           ["<b>Copy the connection link</b>:{URLBOX}", "the button changes to “Copied”."],
-          ['<b>Open <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a></b> (Plugins) and click <b>+</b>.', "your plugins and a button to add one."],
-          ["<b>Choose “Add custom MCP server”</b>, type the name <code class=\"inl\">WebCake Storefront</code>, paste the link and pick <b>OAuth</b> sign-in.", "the name and the link are in the box."],
-          ["<b>Click “Connect”</b>, sign in to WebCake and click <b>“Allow”</b>.", "WebCake Storefront in your plugin list, with a ✓."],
+          ['<b>Open <a href="https://chatgpt.com/plugins">chatgpt.com/plugins</a></b> (Plugins), click <b>Add</b> and choose <b>Add custom MCP server</b>.', "Name, Connection and Authentication fields."],
+          ['<b>Type the Name</b> <code class="inl">WebCake Storefront</code>, <b>paste the link</b> into Connection, pick Authentication <b>OAuth</b>.', "the name, the link and OAuth filled in."],
+          ["<b>Tick “I understand and want to continue”</b>, then click <b>Create as plugin</b>.", "a “Continue to WebCake …” button."],
+          ["<b>Click “Continue to WebCake …”</b>, then on the WebCake page <b>click “Connect”</b> (sign in first if asked).", "WebCake Storefront in your plugin list, under “Personal”."],
         ],
         foot: "Older ChatGPT versions keep this under <i>Settings → Apps &amp; Connectors → Advanced</i> (turn on Developer mode).",
       },
@@ -585,7 +589,7 @@ const T: Record<Lang, Strings> = {
           ["<b>Copy the connection link</b>:{URLBOX}", "the button changes to “Copied”."],
           ["<b>Open Gemini</b>, go to <b>Connectors</b> and click <b>“+ Custom”</b>.", "a box to paste a link."],
           ["<b>Paste the link</b>, click <b>Next</b>, then tick to accept Google’s notice.", "the Connect button."],
-          ["<b>Click “Connect”</b>, sign in to WebCake and click <b>“Allow”</b>.", "WebCake Storefront in your list of connectors."],
+          ["<b>Click “Connect”</b> in Gemini, then on the WebCake page <b>click “Connect”</b> (sign in first if asked).", "WebCake Storefront in your list of connectors."],
         ],
         foot: "Using Gemini CLI? Run this, then type <code class=\"inl\">/mcp auth webcake-storefront</code>:{GEMINI_CMD}",
       },
@@ -598,7 +602,7 @@ const T: Record<Lang, Strings> = {
           ["<b>Open Terminal</b>, paste this command and press Enter:{CC_CMD}", "Claude Code says it added webcake-storefront."],
           ['<b>Start Claude Code</b>, type <code class="inl">/mcp</code> and press Enter.', "your list of servers; webcake-storefront is waiting for sign-in."],
           ["<b>Choose webcake-storefront</b>, then choose <b>Authenticate</b>.", "your browser opens the WebCake sign-in page."],
-          ["<b>Sign in to WebCake</b> and click <b>“Allow”</b>.", "back in Claude Code, webcake-storefront shows as connected."],
+          ["<b>Click “Connect”</b> on the WebCake page (sign in first if asked).", "back in Claude Code, webcake-storefront shows as connected."],
         ],
       },
       {
@@ -610,7 +614,7 @@ const T: Record<Lang, Strings> = {
           ['<b>Open the app’s connection file</b>. Cursor: <code class="inl">~/.cursor/mcp.json</code> (for every project). VS Code: <code class="inl">.vscode/mcp.json</code> in your project folder.', "the file opens (create it with that exact name if it doesn’t exist)."],
           ["<b>Paste the snippet for your app and save.</b> Cursor:{CURSOR_JSON}VS Code:{VSCODE_JSON}", "webcake-storefront in the app’s MCP list. If the file already has other servers, add just the webcake-storefront line inside."],
           ["<b>Click the sign-in button</b> next to webcake-storefront: in Cursor under <i>Settings → MCP</i>; VS Code asks on first use, say yes.", "the WebCake sign-in page opens."],
-          ["<b>Sign in to WebCake</b> and click <b>“Allow”</b>.", "webcake-storefront shows as connected, with its list of tools."],
+          ["<b>Click “Connect”</b> on the WebCake page (sign in first if asked).", "webcake-storefront shows as connected, with its list of tools."],
         ],
       },
       {
@@ -621,7 +625,7 @@ const T: Record<Lang, Strings> = {
         steps: [
           ["<b>Find where the app adds connections</b>, usually <i>Settings</i>, under <i>MCP</i> or <i>Connectors</i>. Pick a link (HTTP) connection.", "a box to paste a link."],
           ['<b>Paste the connection link</b>:{URLBOX}For Windsurf, paste this into <code class="inl">~/.codeium/windsurf/mcp_config.json</code>:{WINDSURF_JSON}', "webcake-storefront in the list of connections."],
-          ["<b>Click the Connect or Sign in button</b> the app shows, sign in to WebCake and click <b>“Allow”</b>.", "the app shows webcake-storefront as connected."],
+          ["<b>Click the Connect or Sign in button</b> the app shows, then on the WebCake page <b>click “Connect”</b>.", "the app shows webcake-storefront as connected."],
         ],
       },
     ],
@@ -850,38 +854,19 @@ export function guideHtml(origin: string, lang: Lang = "vi"): string {
 <meta name="twitter:image:alt" content="${m.title}">
 <script type="application/ld+json">${jsonLdScript}</script>
 <style>
-  :root{--g:#108B67;--g7:#0c6f52;--ink:#13211c;--mut:#5a6b64;--bg:#f6faf8;--bg2:#e9f2ec;--card:#ffffff;
+  :root{--g:#108B67;--g7:#0c6f52;--ink:#13211c;--mut:#5a6b64;--bg:#f7f8f7;--bg2:#e9f2ec;--card:#ffffff;
     --line:rgba(16,48,38,.10);--shadow:0 1px 2px rgba(16,48,38,.05),0 6px 20px -12px rgba(16,48,38,.18);--code:#0c1a15;
-    --ic-fg:#0c6f52;--btn-hover:#0c6f52;--navbg:rgba(246,250,248,.82)}
-  @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#eaf1ee;--mut:#9fb0a9;--bg:#0d1714;--bg2:#091310;--card:#161f1b;
-    --line:rgba(255,255,255,.09);--shadow:0 1px 2px rgba(0,0,0,.35),0 12px 34px -16px rgba(0,0,0,.6);--code:#0b120f;--g:#16a37c;--g7:#6fe6c0;--ic-fg:#8aecc9;--btn-hover:#1cba8d;--navbg:rgba(13,23,20,.82)}}
-  :root[data-theme="dark"]{--ink:#eaf1ee;--mut:#9fb0a9;--bg:#0d1714;--bg2:#091310;--card:#161f1b;
-    --line:rgba(255,255,255,.09);--shadow:0 1px 2px rgba(0,0,0,.35),0 12px 34px -16px rgba(0,0,0,.6);--code:#0b120f;--g:#16a37c;--g7:#6fe6c0;--ic-fg:#8aecc9;--btn-hover:#1cba8d;--navbg:rgba(13,23,20,.82)}
+    --ic-fg:#0c6f52;--btn-hover:#0c6f52;--navbg:var(--page)}
+  @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#eaf1ee;--mut:#9fb0a9;--bg:#0f1412;--bg2:#091310;--card:#161f1b;
+    --line:rgba(255,255,255,.09);--shadow:0 1px 2px rgba(0,0,0,.35),0 12px 34px -16px rgba(0,0,0,.6);--code:#0b120f;--g:#16a37c;--g7:#6fe6c0;--ic-fg:#8aecc9;--btn-hover:#1cba8d;--navbg:var(--page)}}
+  :root[data-theme="dark"]{--ink:#eaf1ee;--mut:#9fb0a9;--bg:#0f1412;--bg2:#091310;--card:#161f1b;
+    --line:rgba(255,255,255,.09);--shadow:0 1px 2px rgba(0,0,0,.35),0 12px 34px -16px rgba(0,0,0,.6);--code:#0b120f;--g:#16a37c;--g7:#6fe6c0;--ic-fg:#8aecc9;--btn-hover:#1cba8d;--navbg:var(--page)}
   *{box-sizing:border-box}
   html{scroll-behavior:auto}
   html.smooth{scroll-behavior:smooth}
   body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);
-    background:linear-gradient(180deg,var(--bg) 0%,var(--bg2) 100%);background-attachment:fixed;
+    background:var(--bg);
     min-height:100vh;line-height:1.62;overflow-x:hidden}
-  /* layered "aurora" mesh of soft teal glows */
-  body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;
-    background:
-      radial-gradient(58% 46% at 50% -8%,rgba(16,139,103,.12),transparent 70%),
-      radial-gradient(40% 38% at 100% 4%,rgba(20,168,124,.09),transparent 70%),
-      radial-gradient(46% 46% at 0% 100%,rgba(16,139,103,.08),transparent 70%)}
-  /* faint grid texture, masked so it only whispers near the top */
-  body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;opacity:.55;
-    background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
-    background-size:46px 46px;
-    -webkit-mask:radial-gradient(120% 70% at 50% 0%,#000 0%,transparent 62%);
-    mask:radial-gradient(120% 70% at 50% 0%,#000 0%,transparent 62%)}
-  .blobs{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
-  .blobs b{position:absolute;border-radius:50%;filter:blur(100px);opacity:.13;will-change:transform}
-  .blobs b:nth-child(1){width:560px;height:560px;right:-160px;top:-180px;background:radial-gradient(circle,#108B67,transparent 70%);animation:drift1 40s ease-in-out infinite}
-  .blobs b:nth-child(2){width:440px;height:440px;left:-160px;bottom:-160px;background:radial-gradient(circle,#14a87c,transparent 70%);animation:drift2 48s ease-in-out infinite}
-  .blobs b:nth-child(3){width:380px;height:380px;left:46%;top:34%;background:radial-gradient(circle,#3fcf9e,transparent 70%);opacity:.08;animation:drift1 56s ease-in-out infinite}
-  @keyframes drift1{50%{transform:translate(-50px,60px)}}
-  @keyframes drift2{50%{transform:translate(40px,-50px)}}
   .wrap{max-width:900px;margin:0 auto;padding:48px 20px 72px}
   a{color:inherit}
   .i{width:1.1em;height:1.1em;flex:0 0 auto;vertical-align:-.15em}
@@ -904,9 +889,6 @@ export function guideHtml(origin: string, lang: Lang = "vi"): string {
   .sub{color:var(--mut);margin:3px 0 0;font-size:.98rem}
   .lead{font-size:1.16rem;margin:20px 0 18px;max-width:60ch}
   .lead b{color:var(--ink)}
-  .grad{background:linear-gradient(95deg,#108B67,#14a87c 60%,#3fcf9e);-webkit-background-clip:text;background-clip:text;color:transparent;
-    background-size:200% auto;animation:shim 7s linear infinite}
-  @keyframes shim{to{background-position:200% center}}
   .pill{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;font-size:.82rem;font-weight:600;
     color:var(--g7);background:rgba(16,139,103,.10);border:1px solid var(--line)}
   .dot{width:8px;height:8px;border-radius:50%;background:var(--g);box-shadow:0 0 0 0 rgba(16,139,103,.5);animation:pulse 2s infinite}
@@ -950,7 +932,7 @@ export function guideHtml(origin: string, lang: Lang = "vi"): string {
   .btn.ghost:hover{border-color:var(--g);background:var(--card)}
   .nav{position:sticky;top:0;z-index:60;display:flex;gap:6px;align-items:center;overflow-x:auto;
     margin:18px -20px 6px;padding:9px 20px;background:var(--navbg);border-bottom:1px solid var(--line);
-    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);scrollbar-width:none}
+    scrollbar-width:none}
   .nav::-webkit-scrollbar{display:none}
   .nav a{flex:0 0 auto;font-size:.84rem;font-weight:600;color:var(--mut);text-decoration:none;
     padding:7px 13px;border-radius:999px;white-space:nowrap;transition:color .15s ease,background .15s ease}
@@ -1035,32 +1017,22 @@ export function guideHtml(origin: string, lang: Lang = "vi"): string {
     .langsw{padding:6px 10px}
     .uses li,.feat li{padding:14px}
   }
-  @media(prefers-reduced-motion:no-preference){
-    .js .reveal{opacity:0;transform:translateY(24px);
-      transition:opacity .6s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
-    .js .reveal.in{opacity:1;transform:none}
-    .hero-in{animation:rise2 .8s cubic-bezier(.2,.7,.2,1) both}
-    @keyframes rise2{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
-  }
 ${GLASS_CSS}
   /* ── Readability layer (WCAG 2.2 AAA where practical). Comes after GLASS_CSS so it wins.
      Text sits on solid surfaces; the bright brand green #108B67 is decoration only. Ratios are listed in the PR description. */
   :root{--g7:#065440;--ic-fg:#065440;--mut:#33413a;--btn-a:#065a43;--btn-b:#054d39;--on-g:#fff;--focus:#0b4fd6;
-    --glass:#ffffff;--glass-strong:#ffffff;--card:#ffffff;--tabline:#33413a}
+    --page:#f7f8f7;--card:#ffffff;--tabline:#33413a}
   @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--g7:#6fe6c0;--ic-fg:#6fe6c0;--mut:#bccbc3;--btn-a:#6fe6c0;--btn-b:#56d9b0;--on-g:#04241a;--focus:#ffd86b;
-    --glass:#111915;--glass-strong:#111915;--card:#111915;--tabline:#9fb0a9}}
+    --page:#0f1412;--card:#161b18;--tabline:#9fb0a9}}
   :root[data-theme="dark"]{--g7:#6fe6c0;--ic-fg:#6fe6c0;--mut:#bccbc3;--btn-a:#6fe6c0;--btn-b:#56d9b0;--on-g:#04241a;--focus:#ffd86b;
-    --glass:#111915;--glass-strong:#111915;--card:#111915;--tabline:#9fb0a9}
-  :root:not([data-theme="dark"]) .blobs b{opacity:.12}
-  @media(prefers-color-scheme:dark){:root[data-theme="light"] .blobs b{opacity:.12}:root:not([data-theme="light"]) .blobs b{opacity:.26}}
-  :root:not([data-theme="dark"]) .blobs b:nth-child(3){opacity:.08}
+    --page:#0f1412;--card:#161b18;--tabline:#9fb0a9}
   body{font-size:17px;line-height:1.6}
   .card p,.uses span,.msub,.note,details p,.cl .t,.flow-cap,.sc-dw p,.feat li,.steps li,.trouble li,.sub,.lead{font-size:1.0625rem;line-height:1.6}
   .sub{font-size:1.0625rem}.lead{font-size:1.2rem}
   .msub,.note,details p,.flow-cap,.steps li,.trouble li,.lead,.cl .t,.star p{max-width:68ch}
   h2{font-size:1.6rem;margin-top:56px}
   .grad{background:none;color:var(--ink);-webkit-text-fill-color:currentColor;animation:none;
-    text-decoration:underline 4px var(--g);text-underline-offset:6px;text-decoration-skip-ink:none}
+    text-decoration:underline 3px var(--g);text-underline-offset:6px;text-decoration-skip-ink:none}
   .pill{background:var(--card);color:var(--g7)}
   a:not(.btn):not(.langsw):not(.skip):not(.nav a){text-decoration:underline;text-underline-offset:3px}
   .nav a{text-decoration:none}
@@ -1117,12 +1089,10 @@ ${GLASS_CSS}
   @media(prefers-reduced-motion:reduce){
     *,*::before,*::after{animation:none!important;transition:none!important}
     html.smooth{scroll-behavior:auto}
-    .blobs{display:none}
   }
 </style></head>
 <body data-copied="${t.copied}">
 <a class="skip" href="#main">${t.skip}</a>
-<div class="blobs" aria-hidden="true"><b></b><b></b><b></b></div>
 <div class="wrap">
 
   <header class="hero-in">

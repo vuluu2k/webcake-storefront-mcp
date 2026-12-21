@@ -96,23 +96,25 @@ The **build + catalog tools** (`get_build_guide`, `list_elements`, `get_element`
 
 ## 🚀 Get connected
 
-**No token to copy, ever.** Give your AI app the connection link, press **Connect**, sign in to WebCake, click **Allow**.
+**No token to copy, ever.** Give your AI app the connection link; when the WebCake page opens, press **Connect** (sign in first if asked).
 The link is the hosted server's `/mcp` URL (shown on its home page, e.g. `https://<host>/mcp`). An unsigned request gets a
 `401` with `WWW-Authenticate`, so every client that speaks MCP OAuth shows its own Connect / sign-in button.
 
 ### ① Claude on the web (claude.ai) or the Claude desktop app
 
-1. **Settings → Connectors → Add custom connector.**
-2. Name `WebCake Storefront`, URL `https://<host>/mcp` → **Add**.
-3. Press **Connect** → sign in to WebCake → **Allow**. The connector shows as connected.
+1. **Plugins** (left sidebar) → **Add** (top right) → **Add custom connector**.
+2. **Server URL** `https://<host>/mcp` → **Continue**.
+3. **Name** `WebCake Storefront` (Sign-in method is already OAuth) → **Add**.
+4. The WebCake page opens → **Connect**. You see "Connected to …" and WebCake under *Plugins → Your plugins*.
 
 On a Team / Enterprise plan an admin may need to add the connector first.
 
 ### ChatGPT and Gemini (web)
 
-- **ChatGPT** (chatgpt.com, not the phone app): chatgpt.com/plugins → **+** → *Add custom MCP server* → name, URL, OAuth →
-  **Connect** → sign in → **Allow**. Older versions: *Settings → Apps & Connectors → Advanced* (Developer mode).
-- **Gemini** (gemini.google.com): *Connectors* → **+ Custom** → URL → *Next* → accept Google's notice → **Connect** → sign in.
+- **ChatGPT** (chatgpt.com, not the phone app): **Plugins** → **Add** → **Add custom MCP server** → Name, Connection (the URL),
+  Authentication **OAuth** → tick *I understand and want to continue* → **Create as plugin** → **Continue to WebCake** → **Connect**.
+  It appears under *Personal*. Older versions: *Settings → Apps & Connectors → Advanced* (Developer mode).
+- **Gemini** (gemini.google.com): *Connectors* → **+ Custom** → URL → *Next* → accept Google's notice → **Connect** → **Connect** on the WebCake page.
   Google only offers this to some personal accounts in some countries. Gemini CLI:
   `gemini mcp add --transport http webcake-storefront https://<host>/mcp`, then `/mcp auth webcake-storefront`.
 
