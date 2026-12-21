@@ -5,6 +5,17 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.24.0] - 2026-12-21
+
+### Added
+- Trang hướng dẫn tại `GET /` của server `serve` từ xa có lưới "tính năng hữu ích" với hình minh họa động cho từng tính năng, tên tool dạng chip và mục "Có gì mới" liệt kê các bản phát hành gần nhất kèm liên kết đến changelog.
+
+### Changed
+- Video cài đặt trên trang hướng dẫn mở đầu bằng chính trang hướng dẫn thật, hiển thị trước và sau khi bấm nút copy.
+
+### Fixed
+- Nút copy trên trang hướng dẫn không còn xuống dòng khi nhãn đổi thành "Đã copy".
+
 ## [2.23.0] - 2026-12-21
 
 ### Changed

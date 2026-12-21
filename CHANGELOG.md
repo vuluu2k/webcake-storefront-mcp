@@ -5,6 +5,17 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.24.0] - 2026-12-21
+
+### Added
+- The guide page served at `GET /` by the remote `serve` server has a "useful features" grid with an animated illustration per feature, tool names as chips, and a "What's new" list of the latest releases linked to the changelog.
+
+### Changed
+- The guide page's install video opens with the real guide page, showing it before and after the copy button is clicked.
+
+### Fixed
+- The copy button on the guide page no longer wraps onto a second line when its label changes to "Copied".
+
 ## [2.23.0] - 2026-12-21
 
 ### Changed
