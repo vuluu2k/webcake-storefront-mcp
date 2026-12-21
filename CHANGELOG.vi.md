@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.20.0] - 2026-12-21
+
+### Changed
+- feat(clone): clone_page gửi ảnh chụp từng section của trang gốc cho AI
+
 ## [2.19.3] - 2026-12-18
 
 ### Changed
