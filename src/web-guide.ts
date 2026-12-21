@@ -18,7 +18,7 @@
  */
 
 import { readFileSync } from "node:fs";
-import { GLASS_CSS, SCENE_JS, sceneHtml } from "./web-guide-scene.js";
+import { GLASS_CSS } from "./web-guide-scene.js";
 import { guideVideoHtml } from "./guide-video.js";
 
 // The MCP endpoint is {ENDPOINT} = <origin>/mcp. It answers an unsigned request with
@@ -103,9 +103,6 @@ const ICONS: Record<string, string> = {
 function icon(name: string): string {
   return `<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] ?? ""}</svg>`;
 }
-function tile(name: string): string {
-  return `<span class="ic">${icon(name)}</span>`;
-}
 
 // ── i18n: per-language SEO metadata ──────────────────────────────────────────
 const META: Record<
@@ -182,17 +179,8 @@ type Step = [string, string];
 // ── i18n: UI strings ──────────────────────────────────────────────────────────
 type Strings = {
   sub: string;
-  running: string;
-  leadPre: string;
-  leadGrad: string;
-  leadPost: string;
   ctaStart: string;
   ctaStar: string;
-  flowH2: string;
-  howH2: string;
-  how: Array<{ icon: string; t: string; d: string }>;
-  buildH2: string;
-  uses: Array<{ icon: string; t: string; e: string }>;
   connectH2: string;
   connectSub: string;
   pick: string;
@@ -202,105 +190,24 @@ type Strings = {
   copied: string;
   troubleH: string;
   trouble: string[];
-  advSum: string;
-  advSteps: Step[];
   skip: string;
-  toolsH2: string;
-  toolsSub: string;
-  toolGroups: Array<{ icon: string; t: string; d: string }>;
-  promptH2: string;
-  promptSub: string;
-  promptEx: string;
+  methodPick: string;
+  methods: [string, string];
+  npxH: string;
+  npxSub: string;
+  npxSteps: Step[];
+  featBar: string;
+  feat: Array<{ t: string; lines: [string, string, string]; tools: string }>;
   faqH2: string;
-  newH2: string;
-  newBadge: string;
-  clMore: string;
-  starH2: string;
-  starP: string;
-  starBtn: string;
   footGuide: string;
   switchLabel: string;
-  nav: Array<{ href: string; label: string }>;
 };
 
 const T: Record<Lang, Strings> = {
   vi: {
     sub: "Dựng cả một cửa hàng online — sản phẩm, danh mục, trang, bài viết — chỉ bằng cách trò chuyện. Không cần biết lập trình.",
-    running: "Đang hoạt động",
-    leadPre:
-      "Bạn nói ý tưởng, trợ lý AI dựng nguyên một cửa hàng trên WebCake — tạo sản phẩm, danh mục và trang bán hàng có ảnh — bạn xem trước rồi ",
-    leadGrad: "đăng lên là bán",
-    leadPost:
-      ". Không kéo-thả, không học gì thêm — nhanh hơn thuê người làm web cả tuần.",
     ctaStart: "Bắt đầu ngay",
     ctaStar: "Tặng sao trên GitHub",
-    flowH2: "Từ một câu nói đến trang web thật",
-    howH2: "Tại sao dùng được ngay, không lo hỏng",
-    how: [
-      {
-        icon: "cart",
-        t: "Dữ liệu thật, không phải shop rỗng",
-        d: "Trợ lý tạo luôn sản phẩm, danh mục và bài viết kèm ảnh — nên lưới sản phẩm, danh mục, blog hiện nội dung thật ngay, trông như một shop đang chạy.",
-      },
-      {
-        icon: "check2",
-        t: "Chuẩn trên mọi thiết bị",
-        d: "Trang dựng đúng mô hình lưới của WebCake và tự tối ưu cho desktop, laptop, tablet và điện thoại — không lo vỡ layout.",
-      },
-      {
-        icon: "shield",
-        t: "An toàn — luôn xem trước khi lưu",
-        d: "Mọi thay đổi đều hiển thị để bạn xem trước. Chưa xác nhận thì cửa hàng chưa bị đụng tới — bạn hoàn toàn kiểm soát.",
-      },
-      {
-        icon: "edit",
-        t: "Chỉnh đúng chỗ, xuất bản tức thì",
-        d: "Nói \"đổi nút sang tím\" hay \"thêm phần đánh giá\" — chỉ chỗ đó đổi. Ưng rồi bảo \"đăng lên\" là cửa hàng live ngay.",
-      },
-    ],
-    buildH2: "Bạn dựng được cả một cửa hàng",
-    uses: [
-      {
-        icon: "server",
-        t: "Cả cửa hàng từ con số 0",
-        e: '"Tạo cho tôi cửa hàng thời trang mới — vài danh mục, ít sản phẩm có ảnh và giá, rồi dựng trang chủ."',
-      },
-      {
-        icon: "cart",
-        t: "Sản phẩm & danh mục có ảnh",
-        e: '"Thêm 6 sản phẩm áo thun vào danh mục \"Áo thun\" — kèm ảnh, giá và mô tả."',
-      },
-      {
-        icon: "window",
-        t: "Trang chủ bán hàng",
-        e: '"Tạo trang chủ — banner, lưới danh mục, sản phẩm nổi bật và bài viết mới."',
-      },
-      {
-        icon: "layers",
-        t: "Bộ trang bán hàng đầy đủ",
-        e: '"Dựng đủ bộ: trang sản phẩm, danh mục, giỏ hàng, thanh toán và cảm ơn."',
-      },
-      {
-        icon: "flame",
-        t: "Trang flash sale",
-        e: '"Tạo trang flash sale — đồng hồ đếm ngược, sản phẩm giảm giá, nút mua dính cố định."',
-      },
-      {
-        icon: "newspaper",
-        t: "Blog & bài viết",
-        e: '"Tạo chuyên mục blog và 3 bài viết có ảnh bìa, rồi gắn vào trang blog."',
-      },
-      {
-        icon: "shield",
-        t: "Trang thành viên",
-        e: '"Tạo trang đăng nhập, đăng ký và lịch sử đơn hàng cho khách."',
-      },
-      {
-        icon: "wand",
-        t: "Rồi chỉnh & đăng lên",
-        e: '"…\"đổi màu nút\", \"thêm phần hỏi đáp\" rồi \"đăng lên cửa hàng\" — xong."',
-      },
-    ],
     connectH2: "Kết nối trợ lý AI với cửa hàng của bạn",
     connectSub:
       "Thêm một đường link vào app AI, bấm nút Kết nối rồi đăng nhập WebCake. Không phải cài gì, không phải copy mã bí mật nào.",
@@ -394,158 +301,34 @@ const T: Record<Lang, Strings> = {
       "Đăng nhập <b>webcake.io</b> trên trình duyệt trước, rồi bấm Kết nối lần nữa.",
       'Xem lại đường link: phải đúng <code class="inl">{ENDPOINT}</code>, kết thúc bằng <b>/mcp</b>, không thừa dấu cách.',
       "Dùng Claude của công ty (gói Team hoặc Enterprise)? Nhờ người quản trị thêm trình kết nối trước.",
-      "App vẫn không có nút đăng nhập? Dùng cách cài trên máy tính ngay bên dưới.",
-    ],
-    advSum: "Nâng cao: cài trên máy tính bằng một lệnh (cần Node.js)",
-    advSteps: [
-      ["<b>Cài Node.js 18+</b> (miễn phí, tải ở nodejs.org) nếu máy chưa có.", "lệnh <code class=\"inl\">node -v</code> chạy được trong Terminal."],
-      ["<b>Mở Terminal</b>, dán lệnh này rồi nhấn Enter:{INSTALL_CMD}", "trình duyệt mở trang kết nối WebCake."],
-      ["<b>Bấm “Kết nối”</b> trên trang vừa mở (đăng nhập WebCake nếu được hỏi). Không phải gõ hay dán mã nào.", "Terminal báo đã cài vào các app AI có trên máy (Claude, Cursor, Windsurf…)."],
-      ["<b>Mở lại app AI.</b>", "webcake-storefront có trong danh sách công cụ."],
+      "App vẫn không có nút đăng nhập? Chọn “Cài bằng lệnh npx” ở trên.",
     ],
     skip: "Bỏ qua, đến nội dung chính",
-    toolsH2: "Trợ lý có thể giúp bạn làm gì",
-    toolsSub:
-      "Nói chuyện bình thường với trợ lý — bạn không cần biết tên công cụ hay lệnh nào cả.",
-    toolGroups: [
-      {
-        icon: "layers",
-        t: "Tạo & sửa trang",
-        d: "Dựng trang mới, thêm phần, sửa bố cục, thay nội dung, xuất bản lên cửa hàng.",
-      },
-      {
-        icon: "window",
-        t: "Quản lý trang web",
-        d: "Xem danh sách trang, tìm và sửa từng phần, thêm CSS/JS riêng, quản lý các phần dùng chung.",
-      },
-      {
-        icon: "cart",
-        t: "Tạo & quản lý sản phẩm",
-        d: "Tạo sản phẩm, danh mục, combo, khuyến mãi (kèm ảnh); xem đơn hàng, bộ sưu tập và thông tin khách hàng.",
-      },
-      {
-        icon: "newspaper",
-        t: "Viết bài blog & media",
-        d: "Tạo và sửa bài viết, tìm ảnh miễn phí (Pexels), tải ảnh lên, đổi giao diện cửa hàng.",
-      },
-      {
-        icon: "server",
-        t: "Tính năng nâng cao",
-        d: "Viết & chạy code phía server (HTTP functions) cho cửa hàng của bạn.",
-      },
-      {
-        icon: "terminal",
-        t: "Chuyển đổi cửa hàng",
-        d: "Xem thông tin hiện tại, chuyển giữa các site, cập nhật tài khoản.",
-      },
-      {
-        icon: "mail",
-        t: "Gửi email tự động",
-        d: "Gửi email thông báo đơn hàng, xác nhận đăng ký và các email giao dịch khác.",
-      },
+    methodPick: "Chọn cách kết nối",
+    methods: ["Kết nối bằng đường link (dễ nhất)", "Cài bằng lệnh npx (máy có Node.js)"],
+    npxH: "Cài bằng lệnh npx",
+    npxSub: "Một lệnh cài vào mọi app AI có trên máy tính (Claude, Cursor, VS Code, Windsurf…). Không phải gõ hay dán mã nào.",
+    npxSteps: [
+      ["<b>Cài Node.js 18+</b> (miễn phí, tải ở nodejs.org) nếu máy chưa có.", 'lệnh <code class="inl">node -v</code> chạy được trong Terminal.'],
+      ["<b>Mở Terminal</b> (Windows: PowerShell), dán lệnh này rồi nhấn Enter:{INSTALL_CMD}", "trình duyệt tự mở trang kết nối WebCake."],
+      ["<b>Bấm “Kết nối”</b> trên trang WebCake (chưa đăng nhập thì đăng nhập trước).", "Terminal ghi “✓ … configured” cho từng app có trên máy, rồi “✓ Done.”."],
+      ["<b>Tắt hẳn app AI rồi mở lại.</b>", "webcake-storefront có trong danh sách công cụ. Hãy thử nói “Tạo cho tôi trang sản phẩm…”."],
     ],
-    promptH2: "Ví dụ — nói với trợ lý như thế này",
-    promptSub:
-      "Bạn có thể nói tự nhiên bằng tiếng Việt. Ví dụ, dựng cả cửa hàng:",
-    promptEx:
-      "Tạo cho tôi một cửa hàng WebCake mới cho thương hiệu [tên thương hiệu].\nTạo 2-3 danh mục, mỗi danh mục vài sản phẩm có ảnh, giá và mô tả.\nDựng trang chủ: banner, lưới danh mục, sản phẩm nổi bật và mục bài viết mới.\nThêm 1 chuyên mục blog với 1 bài viết.\nKiểm tra kỹ rồi xuất bản lên cửa hàng giúp tôi.",
+    featBar: "Phân loại tác vụ · Webcake Storefront MCP",
+    feat: [
+      { t: "Thiết kế website", lines: ["Chọn theme hoặc dựng theo brief", "→ Tạo / sửa trang và responsive", "→ Preview, audit giao diện"], tools: "theme · clone · page · compose · global_section" },
+      { t: "Quản lý cửa hàng", lines: ["Sản phẩm, danh mục, biến thể", "→ Đơn hàng, khách hàng", "→ Khuyến mãi, combo"], tools: "product · product_category · order · promotion" },
+      { t: "Marketing", lines: ["Blog, SEO, nội dung đa ngôn ngữ", "→ Email, automation, CRM", "→ Tra cứu cấu hình chiến dịch"], tools: "blog · page · search_tools" },
+      { t: "Phát triển tính năng", lines: ["CMS và collection dữ liệu", "→ HTTP function, code", "→ Cấu hình app, booking, review"], tools: "collection · cms_function · app · site_code" },
+    ],
     faqH2: "Câu hỏi thường gặp",
-    newH2: "Có gì mới",
-    newBadge: "MỚI",
-    clMore: "Xem tất cả thay đổi",
-    starH2: "Thấy hữu ích? Tặng dự án một ngôi sao nhé",
-    starP:
-      "Đây là dự án miễn phí, mã nguồn mở — mỗi ngôi sao là một lời động viên để dự án tiếp tục phát triển và giúp nhiều người tìm ra nó hơn.",
-    starBtn: "Tặng sao trên GitHub",
     footGuide: "Tài liệu",
     switchLabel: "English",
-    nav: [
-      { href: "#flow", label: "Cách hoạt động" },
-      { href: "#how", label: "Vì sao tin" },
-      { href: "#build", label: "Tạo được gì" },
-      { href: "#connect", label: "Kết nối" },
-      { href: "#tools", label: "Trợ lý làm gì" },
-      { href: "#new", label: "Có gì mới" },
-      { href: "#faq", label: "Hỏi đáp" },
-    ],
   },
   en: {
     sub: "Build a whole online store — products, categories, pages, blog posts — just by chatting. No coding required.",
-    running: "Up and running",
-    leadPre:
-      "You describe your idea, your AI assistant builds an entire store on WebCake — creating products, categories and shop pages with images — you preview it and ",
-    leadGrad: "publish it — done",
-    leadPost:
-      ". No dragging blocks, nothing to learn — faster than waiting weeks for a web agency.",
     ctaStart: "Get started",
     ctaStar: "Star on GitHub",
-    flowH2: "From one sentence to a live page",
-    howH2: "Why you can trust it straight away",
-    how: [
-      {
-        icon: "cart",
-        t: "Real data, not an empty shell",
-        d: "The assistant also creates products, categories and blog posts with images — so product grids, category tiles and the blog show real content immediately, like a store that's already trading.",
-      },
-      {
-        icon: "check2",
-        t: "Looks right on every device",
-        d: "Pages are built on WebCake's real grid model and auto-tuned for desktop, laptop, tablet and phone — no broken layouts.",
-      },
-      {
-        icon: "shield",
-        t: "Safe — always preview before saving",
-        d: "Every change is shown to you first. Nothing touches your store until you confirm — you stay in full control.",
-      },
-      {
-        icon: "edit",
-        t: "Precise edits, instant publish",
-        d: "Say \"make the button purple\" or \"add a reviews section\" — only that spot changes. Happy? Say \"publish\" and your store is live.",
-      },
-    ],
-    buildH2: "You build a whole store",
-    uses: [
-      {
-        icon: "server",
-        t: "A whole store from scratch",
-        e: '"Build me a new fashion store — a few categories, some products with images and prices, then a homepage."',
-      },
-      {
-        icon: "cart",
-        t: "Products & categories with images",
-        e: '"Add 6 t-shirt products to the \"T-shirts\" category — with images, prices and descriptions."',
-      },
-      {
-        icon: "window",
-        t: "Store homepage",
-        e: '"Create a homepage — banner, category grid, featured products and latest posts."',
-      },
-      {
-        icon: "layers",
-        t: "A full set of shop pages",
-        e: '"Build the full set: product page, category, cart, checkout and thank-you."',
-      },
-      {
-        icon: "flame",
-        t: "Flash sale page",
-        e: '"Create a flash sale page — countdown timer, discounted products, sticky buy button."',
-      },
-      {
-        icon: "newspaper",
-        t: "Blog & articles",
-        e: '"Create a blog category and 3 articles with cover images, then wire up the blog page."',
-      },
-      {
-        icon: "shield",
-        t: "Member pages",
-        e: '"Create login, register and order-history pages for customers."',
-      },
-      {
-        icon: "wand",
-        t: "Then tweak & publish",
-        e: '"…\"change the button colour\", \"add an FAQ\", then \"publish to my store\" — done."',
-      },
-    ],
     connectH2: "Connect your AI assistant to your store",
     connectSub:
       "Add one link to your AI app, press Connect and sign in to WebCake. Nothing to install, no secret code to copy.",
@@ -639,79 +422,29 @@ const T: Record<Lang, Strings> = {
       "Sign in to <b>webcake.io</b> in your browser first, then press Connect again.",
       'Check the link: it must be exactly <code class="inl">{ENDPOINT}</code>, ending in <b>/mcp</b>, with no extra spaces.',
       "Using Claude through your company (Team or Enterprise plan)? Ask your admin to add the connector first.",
-      "Still no sign-in button in your app? Use the computer install just below.",
-    ],
-    advSum: "Advanced: install on your computer with one command (needs Node.js)",
-    advSteps: [
-      ["<b>Install Node.js 18+</b> (free, from nodejs.org) if you don’t have it yet.", "<code class=\"inl\">node -v</code> works in Terminal."],
-      ["<b>Open Terminal</b>, paste this command and press Enter:{INSTALL_CMD}", "your browser opens the WebCake connect page."],
-      ["<b>Click “Connect”</b> on the page that opens (sign in to WebCake if asked). Nothing to type or paste.", "Terminal says it set up the AI apps on your computer (Claude, Cursor, Windsurf…)."],
-      ["<b>Reopen your AI app.</b>", "webcake-storefront in the tools list."],
+      "Still no sign-in button in your app? Choose “Install with npx” above.",
     ],
     skip: "Skip to main content",
-    toolsH2: "What your assistant can help you do",
-    toolsSub:
-      "Just talk to your assistant naturally — you don't need to know any tool names or commands.",
-    toolGroups: [
-      {
-        icon: "layers",
-        t: "Create & edit pages",
-        d: "Build new pages, add sections, rearrange layouts, update content, publish to your store.",
-      },
-      {
-        icon: "window",
-        t: "Manage your website",
-        d: "Browse your pages, find and update specific sections, add custom CSS/JS, manage shared sections.",
-      },
-      {
-        icon: "cart",
-        t: "Create & manage products",
-        d: "Create products, categories, bundles and promotions (with images); view orders, collections and customer info.",
-      },
-      {
-        icon: "newspaper",
-        t: "Blog posts & media",
-        d: "Write and edit blog articles, find free photos (Pexels), upload images, switch store themes.",
-      },
-      {
-        icon: "server",
-        t: "Advanced features",
-        d: "Write and run server-side code (HTTP functions) for your store.",
-      },
-      {
-        icon: "terminal",
-        t: "Switch stores",
-        d: "Check current context, switch between your sites, update account credentials.",
-      },
-      {
-        icon: "mail",
-        t: "Automated emails",
-        d: "Send order confirmations, sign-up notifications, and other transactional emails.",
-      },
+    methodPick: "Choose how to connect",
+    methods: ["Connect with a link (easiest)", "Install with npx (computer with Node.js)"],
+    npxH: "Install with npx",
+    npxSub: "One command sets it up in every AI app on your computer (Claude, Cursor, VS Code, Windsurf…). Nothing to type or paste.",
+    npxSteps: [
+      ["<b>Install Node.js 18+</b> (free, from nodejs.org) if you don’t have it yet.", '<code class="inl">node -v</code> works in Terminal.'],
+      ["<b>Open Terminal</b> (Windows: PowerShell), paste this command and press Enter:{INSTALL_CMD}", "your browser opens the WebCake connect page."],
+      ["<b>Click “Connect”</b> on the WebCake page (sign in first if asked).", "Terminal prints “✓ … configured” for each app on your computer, then “✓ Done.”."],
+      ["<b>Quit your AI app completely and open it again.</b>", "webcake-storefront in the tools list. Try saying “Create a product page for…”."],
     ],
-    promptH2: "Example — here's what to say to your assistant",
-    promptSub: "You can speak naturally. For example, build a whole store:",
-    promptEx:
-      "Create a new WebCake store for [brand name].\nCreate 2-3 categories, each with a few products that have images, prices and descriptions.\nBuild the homepage: banner, category grid, featured products and a latest-posts section.\nAdd a blog category with one article.\nCheck everything, then publish it to my store.",
+    featBar: "Tasks by category · Webcake Storefront MCP",
+    feat: [
+      { t: "Website design", lines: ["Pick a theme or build from a brief", "→ Create / edit pages, responsive", "→ Preview, audit the design"], tools: "theme · clone · page · compose · global_section" },
+      { t: "Store management", lines: ["Products, categories, variants", "→ Orders, customers", "→ Promotions, bundles"], tools: "product · product_category · order · promotion" },
+      { t: "Marketing", lines: ["Blog, SEO, multilingual content", "→ Email, automation, CRM", "→ Look up campaign settings"], tools: "blog · page · search_tools" },
+      { t: "Building features", lines: ["CMS and data collections", "→ HTTP functions, code", "→ App settings, booking, reviews"], tools: "collection · cms_function · app · site_code" },
+    ],
     faqH2: "Frequently asked questions",
-    newH2: "What's new",
-    newBadge: "NEW",
-    clMore: "See all changes",
-    starH2: "Find it useful? Give the project a star",
-    starP:
-      "It's a free, open-source project — every star is a little encouragement to keep it growing and helps more people find it.",
-    starBtn: "Star on GitHub",
     footGuide: "Docs",
     switchLabel: "Tiếng Việt",
-    nav: [
-      { href: "#flow", label: "How it works" },
-      { href: "#how", label: "Why trust it" },
-      { href: "#build", label: "What you build" },
-      { href: "#connect", label: "Connect" },
-      { href: "#tools", label: "What it does" },
-      { href: "#new", label: "What's new" },
-      { href: "#faq", label: "FAQ" },
-    ],
   },
 };
 
@@ -735,21 +468,6 @@ function loadChangelog(): ChangelogEntry[] {
   } catch {
     return [];
   }
-}
-// English Keep-a-Changelog section names → short Vietnamese tags (en uses the raw name).
-const CL_TYPE_VI: Record<string, string> = {
-  Added: "Thêm mới",
-  Changed: "Cải tiến",
-  Fixed: "Sửa lỗi",
-  Removed: "Gỡ bỏ",
-  Deprecated: "Ngừng dùng",
-  Security: "Bảo mật",
-  Internal: "Nội bộ",
-};
-function clTag(type: string | undefined, lang: Lang): string {
-  if (!type) return "";
-  const label = lang === "vi" ? (CL_TYPE_VI[type] ?? "") : type;
-  return label ? ` <span class="cl-tag">${label}</span>` : "";
 }
 
 export function guideHtml(origin: string, lang: Lang = "vi"): string {
@@ -1079,6 +797,20 @@ ${GLASS_CSS}
   .urlbox .url{flex:1 1 260px;font:700 1.05rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);overflow-wrap:anywhere;user-select:all}
   .copyurl{font-size:1.05rem;padding:12px 22px}
   html:not(.js) .copyurl{display:none}
+  @supports selector(:has(*)){
+    .connect:has(#method-link:checked) #mp-npx,.connect:has(#method-npx:checked) #mp-link{display:none}
+  }
+  .mpick{margin-top:22px}
+  .ftable{margin-top:56px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--drop);overflow:hidden}
+  .ftable .fbar{margin:0;padding:14px 22px;font-size:1.05rem;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--line) 30%,var(--card))}
+  .fcells{display:grid;grid-template-columns:1fr 1fr}
+  .fcell{padding:20px 22px}
+  .fcell:nth-child(odd){border-right:1px solid var(--line)}
+  .fcell:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .fcell h3{margin:0 0 8px;font-size:1.1rem}
+  .fcell p{margin:2px 0;font-size:1.0625rem}
+  .fcell .ftools{margin-top:12px;color:var(--mut);font:600 .95rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+  @media(max-width:640px){.fcells{grid-template-columns:1fr}.fcell{border-right:0!important;border-bottom:1px solid var(--line)}.fcell:last-child{border-bottom:0}}
   .callout{margin:0 0 2rem;padding:14px 16px;border-radius:12px;border:2px solid var(--tabline);border-left-width:8px;background:var(--card);max-width:68ch}
   .foot{margin-top:22px}.foot pre{margin-top:10px}
   .trouble{margin:8px 0 0;padding-left:1.3em;display:grid;gap:8px}
@@ -1108,126 +840,67 @@ ${GLASS_CSS}
   </header>
 
   <main id="main" tabindex="-1">
-  <p class="hero-in" style="display:flex;gap:9px;flex-wrap:wrap"><span class="pill"><span class="dot"></span> ${t.running}</span><span class="pill">WebCake · StoreCake</span>${
-    CHANGELOG[0] ? `<span class="pill">v${CHANGELOG[0].v}</span>` : ""
-  }</p>
-
-  <p class="lead hero-in">${t.leadPre}<b class="grad">${t.leadGrad}</b>${t.leadPost}</p>
-
-  <div class="cta-row hero-in">
+  <div class="cta-row">
     <a class="btn" href="#connect">${icon("rocket")} ${t.ctaStart}</a>
     <a class="btn ghost" href="${GITHUB_URL}">${icon("star")} ${t.ctaStar}</a>
   </div>
 
-  <nav class="nav" aria-label="${L === "en" ? "Sections" : "Mục lục"}">
-    ${t.nav.map((n) => `<a href="${n.href}">${n.label}</a>`).join("\n    ")}
-  </nav>
-
-  <h2 id="flow" class="reveal">${t.flowH2}</h2>
-  ${sceneHtml(L)}
-
-  <h2 id="how" class="reveal">${t.howH2}</h2>
-  <div class="grid">
-    ${t.how
-      .map(
-        (h) =>
-          `<div class="glass card reveal">${tile(h.icon)}<h3>${h.t}</h3><p>${h.d}</p></div>`,
-      )
-      .join("\n    ")}
-  </div>
-
-  <h2 id="build" class="reveal">${t.buildH2}</h2>
-  <ul class="uses">
-    ${t.uses
-      .map(
-        (u) =>
-          `<li class="glass reveal">${tile(u.icon)}<div><b>${u.t}</b><span>${u.e}</span></div></li>`,
-      )
-      .join("\n    ")}
-  </ul>
-
-  <h2 id="connect" class="reveal">${t.connectH2}</h2>
+  <section class="connect" aria-labelledby="connect">
+  <h2 id="connect">${t.connectH2}</h2>
   <div id="guide-video">${guideVideoHtml(lang)}</div>
-
-  <p class="msub">${t.connectSub}</p>
-  <div class="apps">
-    <fieldset class="pick">
-      <legend>${t.pick}</legend>
+  <fieldset class="pick mpick">
+    <legend>${t.methodPick}</legend>
+    <input type="radio" name="method" id="method-link" class="sr-only" checked><label for="method-link">${t.methods[0]}</label>
+    <input type="radio" name="method" id="method-npx" class="sr-only"><label for="method-npx">${t.methods[1]}</label>
+  </fieldset>
+  <div class="mpanel" id="mp-link">
+    <p class="msub">${t.connectSub}</p>
+    <div class="apps">
+      <fieldset class="pick">
+        <legend>${t.pick}</legend>
+        ${t.apps
+          .map(
+            (ap, i) =>
+              `<input type="radio" name="app" id="app-${ap.id}" class="sr-only"${i === 0 ? " checked" : ""}><label for="app-${ap.id}">${ap.tab}</label>`,
+          )
+          .join("\n      ")}
+      </fieldset>
       ${t.apps
         .map(
-          (ap, i) =>
-            `<input type="radio" name="app" id="app-${ap.id}" class="sr-only"${i === 0 ? " checked" : ""}><label for="app-${ap.id}">${ap.tab}</label>`,
+          (ap) => `<section class="glass card method panel" id="p-${ap.id}" aria-labelledby="h-${ap.id}">
+        <h3 id="h-${ap.id}">${ap.h}</h3>
+        <p class="msub">${ap.sub}</p>
+        ${ap.note ? `<p class="callout"><b>${L === "vi" ? "Lưu ý:" : "Note:"}</b> ${ap.note}</p>` : ""}
+        ${steps(ap.steps)}
+        ${ap.foot ? `<div class="note foot">${fill(ap.foot)}</div>` : ""}
+      </section>`,
         )
-        .join("\n      ")}
-    </fieldset>
-    ${t.apps
-      .map(
-        (ap) => `<section class="glass card method panel" id="p-${ap.id}" aria-labelledby="h-${ap.id}">
-      <h3 id="h-${ap.id}">${ap.h}</h3>
-      <p class="msub">${ap.sub}</p>
-      ${ap.note ? `<p class="callout"><b>${L === "vi" ? "Lưu ý:" : "Note:"}</b> ${ap.note}</p>` : ""}
-      ${steps(ap.steps)}
-      ${ap.foot ? `<div class="note foot">${fill(ap.foot)}</div>` : ""}
-    </section>`,
-      )
-      .join("\n    ")}
-  </div>
+        .join("\n    ")}
+    </div>
 
-  <section class="glass card method" aria-labelledby="h-trouble">
-    <h3 id="h-trouble">${t.troubleH}</h3>
-    <ul class="trouble">${t.trouble.map((x) => `<li>${fill(x)}</li>`).join("")}</ul>
+    <section class="glass card method" aria-labelledby="h-trouble">
+      <h3 id="h-trouble">${t.troubleH}</h3>
+      <ul class="trouble">${t.trouble.map((x) => `<li>${fill(x)}</li>`).join("")}</ul>
+    </section>
+  </div>
+  <div class="mpanel" id="mp-npx">
+    <section class="glass card method" aria-labelledby="h-npx">
+      <h3 id="h-npx">${t.npxH}</h3>
+      <p class="msub">${t.npxSub}</p>
+      ${steps(t.npxSteps)}
+    </section>
+  </div>
   </section>
 
-  <details class="glass method adv">
-    <summary>${t.advSum}</summary>
-    ${steps(t.advSteps)}
-    <p class="note">${L === "vi" ? "Dành cho lập trình viên — danh sách đầy đủ các công cụ:" : "For developers — the full list of tools:"}</p>
-      <pre>${L === "vi" ? "40 tool, mỗi nhóm chọn việc bằng action: page · page_element · page_draft · compose · builder_ref · global_source · global_section · site_code · theme · product · product_category · promotion · order · blog · collection · cms_function · app · validate_page · build_page · publish_site · upload_images · get_current_context · switch_site · … + api_find / api_get / api_call cho 775 route backend" : "40 tools, each family picks the operation by action: page · page_element · page_draft · compose · builder_ref · global_source · global_section · site_code · theme · product · product_category · promotion · order · blog · collection · cms_function · app · validate_page · build_page · publish_site · upload_images · get_current_context · switch_site · … + api_find / api_get / api_call over 775 backend routes"}</pre>
-  </details>
+  <section class="ftable" aria-labelledby="features">
+    <h2 id="features" class="fbar">${t.featBar}</h2>
+    <div class="fcells">
+      ${t.feat.map((f) => `<div class="fcell"><h3>${f.t}</h3>${f.lines.map((x) => `<p>${x}</p>`).join("")}<p class="ftools">${f.tools}</p></div>`).join("\n      ")}
+    </div>
+  </section>
 
-  <h2 id="tools" class="reveal">${t.toolsH2}</h2>
-  <p class="flow-cap reveal" style="margin-bottom:16px">${t.toolsSub}</p>
-  <div class="grid-3">
-    ${t.toolGroups
-      .map(
-        (g) =>
-          `<div class="glass card reveal">${tile(g.icon)}<h3>${g.t}</h3><p>${g.d}</p></div>`,
-      )
-      .join("\n    ")}
-  </div>
-
-  <h2 class="reveal">${t.promptH2}</h2>
-  <p class="flow-cap reveal" style="margin-bottom:12px">${t.promptSub}</p>
-  <ul class="feat">
-    <li class="glass reveal">${tile("wand")} <span><pre style="background:transparent;color:inherit;border:none;padding:0;font-size:.88rem;white-space:pre-wrap">${t.promptEx}</pre></span></li>
-  </ul>
-
-  ${
-    CHANGELOG.length
-      ? `<h2 id="new" class="reveal">${t.newH2}</h2>
-  <div class="glass cl-wrap reveal">
-    <ul class="cl">
-      ${CHANGELOG.map(
-        (c, i) =>
-          `<li class="${i === 0 ? "is-new" : ""}"><span class="v">v${c.v}${
-            i === 0 ? ` <span class="new">${t.newBadge}</span>` : ""
-          }${clTag(c.type, L)}<span class="date">${c.d}</span></span><p class="t">${L === "en" ? c.en : c.vi}</p></li>`,
-      ).join("\n      ")}
-    </ul>
-    <a class="cl-more" href="${GITHUB_URL}/blob/main/${L === "en" ? "CHANGELOG.md" : "CHANGELOG.vi.md"}">${t.clMore} ${icon("arrow")}</a>
-  </div>`
-      : ""
-  }
-
-  <h2 id="faq" class="reveal">${t.faqH2}</h2>
+  <h2 id="faq">${t.faqH2}</h2>
   ${faq.map((f) => `<details class="glass reveal"><summary>${f.q}</summary><p>${f.a}</p></details>`).join("\n  ")}
-
-  <div class="glass star reveal">
-    <h2>${icon("star")} ${t.starH2}</h2>
-    <p>${t.starP}</p>
-    <a class="btn" href="${GITHUB_URL}">${icon("github")} ${t.starBtn}</a>
-  </div>
-
   </main>
 
   <footer class="glass">
@@ -1235,7 +908,8 @@ ${GLASS_CSS}
     <a href="${DOCS_URL}">${icon("book")} ${t.footGuide}</a>
     <a href="${GITHUB_URL}">${icon("github")} GitHub</a>
     <a href="/privacy">Privacy</a>
-    <a href="/terms">Terms</a>
+    <a href="/terms">Terms</a>${CHANGELOG[0] ? `
+    <span>v${CHANGELOG[0].v}</span>` : ""}
   </footer>
 
 </div>
@@ -1266,6 +940,11 @@ ${GLASS_CSS}
     });
   });
 
+  // The method switch and the video tabs mirror each other (guide-video.ts fires gvid:pick).
+  var mr=[document.getElementById('method-link'),document.getElementById('method-npx')];
+  mr.forEach(function(r,i){if(r)r.addEventListener('change',function(){var tb=document.querySelectorAll('.gvid-tab')[i];if(tb&&tb.getAttribute('aria-selected')!=='true')tb.click();});});
+  document.addEventListener('gvid:pick',function(e){var r=mr[e.detail.index];if(r)r.checked=true;});
+
   var SUN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>';
   var MOON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
   var html=document.documentElement,tBtn=document.getElementById('theme');
@@ -1292,22 +971,8 @@ ${GLASS_CSS}
 
   window.addEventListener('load',function(){requestAnimationFrame(function(){html.classList.add('smooth');});});
 
-  var navLinks={};
-  document.querySelectorAll('.nav a').forEach(function(a){navLinks[a.getAttribute('href').slice(1)]=a;});
-  var spySecs=[].slice.call(document.querySelectorAll('h2[id]'));
-  var spyTick=false;
-  function spy(){
-    spyTick=false;var cur=null;
-    spySecs.forEach(function(s){if(s.getBoundingClientRect().top<=96)cur=s.id;});
-    Object.keys(navLinks).forEach(function(id){navLinks[id].classList.toggle('active',id===cur);});
-  }
-  if(spySecs.length&&Object.keys(navLinks).length){
-    window.addEventListener('scroll',function(){if(!spyTick){spyTick=true;requestAnimationFrame(spy);}},{passive:true});
-    spy();
-  }
 })();
 </script>
-<script>${SCENE_JS}</script>
 </body></html>`;
 }
 
