@@ -2330,6 +2330,8 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
   const white = (col?: string) => !col || /^rgba?\(255, 255, 255(, 1)?\)$/.test(col);
   const sections: any[] = [];
   const roles: string[] = [];
+  // Where each built section sits on the source (desktop px): section-shots pictures them.
+  const bands: { y: number; h: number; label: string }[] = [];
   const chrome: Record<string, any> = {};
   // Space between two sections (a margin in the source) is padding in the builder: the plain
   // section of the two takes it — the one above at its bottom, else the one below at its top —
@@ -2432,6 +2434,7 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
     if (opts.skipChrome && chromeRole) continue;
     sections.push(section);
     roles.push(s.role || "content");
+    if (!srcs[si].mobileOnly) bands.push({ y: srcs[si].y, h: srcs[si].h, label: `#${sections.length} ${s.role || "content"}` });
   }
   // Every picture the source points at (src, background url(…) in any layer): rehost_images uploads them.
   c.images = imageRefs({ sections: [...sections, ...Object.values(chrome)] });
@@ -2444,6 +2447,7 @@ export function snapshotToSource(snap: any, opts: { skipChrome?: boolean } = {})
   return {
     source: { sections },
     roles,
+    bands,
     chrome,
     slug: pageSlug(page),
     stats: { sections: sections.length, text_coverage_pct: coverage, images: c.images.length },

@@ -1,5 +1,5 @@
 {
- "tokens": 15138,
+ "tokens": 15166,
  "tools": {
   "page": {
    "required": [
@@ -266,6 +266,9 @@
      "type": "any"
     },
     "rehost_images": {
+     "type": "any"
+    },
+    "screenshots": {
      "type": "any"
     },
     "source_url": {

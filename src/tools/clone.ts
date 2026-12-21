@@ -10,6 +10,7 @@ import { CLONE_SCRIPT, PROBE_SCRIPT, PROBE_WIDTHS, capturePage, snapshotToSource
 import { validatePage, walk } from "../builder/page.js";
 import { codeOf } from "../builder/element-schema.js";
 import { REVIEW_SCRIPT, REVIEW_WIDTHS, reviewClone, auditPage } from "../builder/clone-review.js";
+import { shotRegions, sectionShots, HOLD_EVENTS } from "../builder/section-shots.js";
 import { cachePut } from "./result-cache.js";
 import { cdnUpload } from "./builder-extras.js";
 import { assertPublicUrl, ssrfGuardOn } from "../ssrf.js";
@@ -42,6 +43,8 @@ async function captureWithChrome(url: string, width: number, run: (page: any) =>
   try {
     // Service workers fetch outside routing; a capture doesn't need them.
     const context = await browser.newContext({ viewport: { width, height: 900 }, serviceWorkers: "block" });
+    // Section pictures are shot past the viewport: the page's resize handlers are held then (section-shots.ts).
+    await context.addInitScript(HOLD_EVENTS);
     // Hosted: Chrome would load internal addresses for the caller. context.route covers popups
     // too. Chrome follows a redirect without routing the next hop, so the chain is walked here
     // (every hop checked, at most 5) and the final answer is served under the first URL;
@@ -227,22 +230,34 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
       width: z.number().int().min(320).max(1920).optional().describe("Capture width in px (default 1440)"),
       skip_chrome: z.boolean().optional().describe("Leave out the source's header/footer/nav (use the site's global ones). Default false"),
       rehost_images: z.boolean().optional().describe("Upload images (and svg icons as PNG) to the WebCake CDN (default false)"),
+      screenshots: z.boolean().optional().describe("Return a picture of each source section (default true; false saves ~1k tokens a picture, e.g. when cloning many pages)"),
     },
-    ({ url, snapshot, width, skip_chrome, rehost_images }) =>
-      handle(async () => {
+    async ({ url, snapshot, width, skip_chrome, rehost_images, screenshots }) => {
+      const pictures = screenshots !== false;
+      let shots: any[] = [];
+      const res = await handle(async () => {
         let snap = typeof snapshot === "string" ? JSON.parse(snapshot) : snapshot;
+        let out: ReturnType<typeof snapshotToSource> | undefined;
         if (!snap) {
           if (!url) throw new Error("Pass url or snapshot.");
           await assertPublicUrl(url);
           try {
-            snap = await captureWithChrome(url, width || 1440);
+            // Shot while the page is still open, at the width its bands were measured at.
+            snap = await captureWithChrome(url, width || 1440, async (page) => {
+              const s = await capturePage(page, width || 1440);
+              out = snapshotToSource(s, { skipChrome: !!skip_chrome });
+              if (pictures) shots = await sectionShots(page, shotRegions(out.bands), width || 1440);
+              return s;
+            });
           } catch (e: any) {
             if (!String(e?.message).startsWith("NO_BROWSER")) throw e;
             return { needs_browser: true, reason: e.message, next: `Call get_clone_script, then: ${RUN_HINT}` };
           }
         }
         if (!snap || !Array.isArray(snap.sections)) throw new Error("snapshot has no sections — run the get_clone_script script on the page.");
-        const out = snapshotToSource(snap, { skipChrome: !!skip_chrome });
+        out ??= snapshotToSource(snap, { skipChrome: !!skip_chrome });
+        // No browser here (a snapshot from the caller's): say where each section is, so the caller can shoot them.
+        const regions = pictures && !shots.length ? shotRegions(out.bands) : [];
         const referer = snap.url || url;
         // The header/footer go up with the page: a global section made from them shows the same CDN pictures.
         const chromeNodes = Object.values(out.chrome);
@@ -266,8 +281,12 @@ export function registerCloneTools(server: McpServer, api: WebcakeCmsApi, handle
           ...(images ? { images: { hosted: images.hosted, ...(images.failed.length ? { failed: images.failed.slice(0, 20), failed_count: images.failed.length, note: "These could not be uploaded, so they were taken out of the page (an image element removed, a background left with its colour); the page builds as is. To restore one: upload_images([src]) after fixing it, then update_page_element on the listed element ids (the parent of a removed image)." } : {}) } } : { images: { external: out.images.length, note: out.images.length ? "Not on the CDN yet — the storefront won't show them. Re-run with rehost_images:true for a page you keep." : undefined } }),
           validation: { valid: v.valid, errors: (v.errors || []).slice(0, 8), warnings_by_code: byCode },
           source_ref: `cache:${ref}`,
+          ...(shots.length ? { screenshots: `${shots.filter((c) => c.type === "image").length} pictures of the source follow (an overview, then each section labelled with the outline's #n): read colours, pictures, spacing and what the measure missed from them, and compare the built page (preview_page) with them.` } : {}),
+          ...(regions.length ? { shot_regions: regions, shot_note: `Where each outline section sits on the source (CSS px at ${snap.viewport?.w || width || 1440}px wide): screenshot these areas of the source page in your browser to see what to match.` } : {}),
           next: `${(v.errors || []).some((e: string) => e.startsWith("[IMAGE_HOST]")) ? "Images are not on the WebCake CDN yet (IMAGE_HOST blocks the save): run clone_page again with rehost_images:true. Then " : ""}build_page({ name, slug: "${out.slug || "<home: is_homepage true>"}", source: "cache:${ref}", dry_run: true }) then dry_run:false. Set the site fonts to ${out.fonts.slice(0, 2).join(" / ") || "the source's"} if they differ; rewrite the copy for the user's brand. The ref expires in 10 min (read it with read_cached_result).`,
         };
-      })
+      });
+      return shots.length && !res.isError ? { content: [...res.content, ...shots] } : res;
+    }
   );
 }
