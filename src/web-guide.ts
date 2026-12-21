@@ -20,6 +20,7 @@
 import { readFileSync } from "node:fs";
 import { GLASS_CSS } from "./web-guide-scene.js";
 import { guideVideoHtml } from "./guide-video.js";
+import { featuresHtml, changelogHtml, FEATURES_CSS, type FeatureCell, type ChangelogEntry } from "./guide-features.js";
 
 // The MCP endpoint is {ENDPOINT} = <origin>/mcp. It answers an unsigned request with
 // 401 + WWW-Authenticate (OAuth), so a client given only the URL shows a Connect button
@@ -196,8 +197,11 @@ type Strings = {
   npxH: string;
   npxSub: string;
   npxSteps: Step[];
-  featBar: string;
-  feat: Array<{ t: string; lines: [string, string, string]; tools: string }>;
+  featEyebrow: string;
+  featH2: string;
+  feat: FeatureCell[];
+  featMore: string;
+  featCta: string;
   faqH2: string;
   footGuide: string;
   switchLabel: string;
@@ -314,13 +318,16 @@ const T: Record<Lang, Strings> = {
       ["<b>Bấm “Kết nối”</b> trên trang WebCake (chưa đăng nhập thì đăng nhập trước).", "Terminal ghi “✓ … configured” cho từng app có trên máy, rồi “✓ Done.”."],
       ["<b>Tắt hẳn app AI rồi mở lại.</b>", "webcake-storefront có trong danh sách công cụ. Hãy thử nói “Tạo cho tôi trang sản phẩm…”."],
     ],
-    featBar: "Phân loại tác vụ · Webcake Storefront MCP",
+    featEyebrow: "Webcake Storefront MCP",
+    featH2: "Các tính năng hữu ích",
     feat: [
-      { t: "Thiết kế website", lines: ["Chọn theme hoặc dựng theo brief", "→ Tạo / sửa trang và responsive", "→ Preview, audit giao diện"], tools: "theme · clone · page · compose · global_section" },
-      { t: "Quản lý cửa hàng", lines: ["Sản phẩm, danh mục, biến thể", "→ Đơn hàng, khách hàng", "→ Khuyến mãi, combo"], tools: "product · product_category · order · promotion" },
-      { t: "Marketing", lines: ["Blog, SEO, nội dung đa ngôn ngữ", "→ Email, automation, CRM", "→ Tra cứu cấu hình chiến dịch"], tools: "blog · page · search_tools" },
-      { t: "Phát triển tính năng", lines: ["CMS và collection dữ liệu", "→ HTTP function, code", "→ Cấu hình app, booking, review"], tools: "collection · cms_function · app · site_code" },
+      { t: "Thiết kế website", art: "design", lines: ["Chọn theme hoặc dựng theo brief", "→ Tạo / sửa trang và responsive", "→ Preview, audit giao diện"], tools: "theme · clone · page · compose · global_section" },
+      { t: "Quản lý cửa hàng", art: "store", lines: ["Sản phẩm, danh mục, biến thể", "→ Đơn hàng, khách hàng", "→ Khuyến mãi, combo"], tools: "product · product_category · order · promotion" },
+      { t: "Marketing", art: "marketing", lines: ["Blog, SEO, nội dung đa ngôn ngữ", "→ Email, automation, CRM", "→ Tra cứu cấu hình chiến dịch"], tools: "blog · page · search_tools" },
+      { t: "Phát triển tính năng", art: "dev", lines: ["CMS và collection dữ liệu", "→ HTTP function, code", "→ Cấu hình app, booking, review"], tools: "collection · cms_function · app · site_code" },
     ],
+    featMore: "Và còn nhiều tính năng khác bạn có thể khám phá thêm.",
+    featCta: "Cài ngay",
     faqH2: "Câu hỏi thường gặp",
     footGuide: "Tài liệu",
     switchLabel: "English",
@@ -435,13 +442,16 @@ const T: Record<Lang, Strings> = {
       ["<b>Click “Connect”</b> on the WebCake page (sign in first if asked).", "Terminal prints “✓ … configured” for each app on your computer, then “✓ Done.”."],
       ["<b>Quit your AI app completely and open it again.</b>", "webcake-storefront in the tools list. Try saying “Create a product page for…”."],
     ],
-    featBar: "Tasks by category · Webcake Storefront MCP",
+    featEyebrow: "Webcake Storefront MCP",
+    featH2: "Useful features",
     feat: [
-      { t: "Website design", lines: ["Pick a theme or build from a brief", "→ Create / edit pages, responsive", "→ Preview, audit the design"], tools: "theme · clone · page · compose · global_section" },
-      { t: "Store management", lines: ["Products, categories, variants", "→ Orders, customers", "→ Promotions, bundles"], tools: "product · product_category · order · promotion" },
-      { t: "Marketing", lines: ["Blog, SEO, multilingual content", "→ Email, automation, CRM", "→ Look up campaign settings"], tools: "blog · page · search_tools" },
-      { t: "Building features", lines: ["CMS and data collections", "→ HTTP functions, code", "→ App settings, booking, reviews"], tools: "collection · cms_function · app · site_code" },
+      { t: "Website design", art: "design", lines: ["Pick a theme or build from a brief", "→ Create / edit pages, responsive", "→ Preview, audit the design"], tools: "theme · clone · page · compose · global_section" },
+      { t: "Store management", art: "store", lines: ["Products, categories, variants", "→ Orders, customers", "→ Promotions, bundles"], tools: "product · product_category · order · promotion" },
+      { t: "Marketing", art: "marketing", lines: ["Blog, SEO, multilingual content", "→ Email, automation, CRM", "→ Look up campaign settings"], tools: "blog · page · search_tools" },
+      { t: "Building features", art: "dev", lines: ["CMS and data collections", "→ HTTP functions, code", "→ App settings, booking, reviews"], tools: "collection · cms_function · app · site_code" },
     ],
+    featMore: "And many more features to explore.",
+    featCta: "Install now",
     faqH2: "Frequently asked questions",
     footGuide: "Docs",
     switchLabel: "Tiếng Việt",
@@ -452,13 +462,6 @@ const T: Record<Lang, Strings> = {
 // generates from CHANGELOG.md + CHANGELOG.vi.md (scripts/gen-changelog.mjs) and
 // copy-assets mirrors next to this module in dist/. Falls back to an empty list
 // (section hidden) if absent.
-type ChangelogEntry = {
-  v: string;
-  d: string;
-  type?: string;
-  en: string;
-  vi: string;
-};
 const CHANGELOG: ChangelogEntry[] = loadChangelog();
 function loadChangelog(): ChangelogEntry[] {
   try {
@@ -795,22 +798,13 @@ ${GLASS_CSS}
   .steps .see b{color:var(--ink)}
   .urlbox{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px;border-radius:14px;border:2px solid var(--tabline);background:var(--card);margin-bottom:6px}
   .urlbox .url{flex:1 1 260px;font:700 1.05rem/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);overflow-wrap:anywhere;user-select:all}
-  .copyurl{font-size:1.05rem;padding:12px 22px}
+  .copyurl{font-size:1.05rem;padding:12px 22px;white-space:nowrap}
   html:not(.js) .copyurl{display:none}
   @supports selector(:has(*)){
     .connect:has(#method-link:checked) #mp-npx,.connect:has(#method-npx:checked) #mp-link{display:none}
   }
   .mpick{margin-top:22px}
-  .ftable{margin-top:56px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--drop);overflow:hidden}
-  .ftable .fbar{margin:0;padding:14px 22px;font-size:1.05rem;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--line) 30%,var(--card))}
-  .fcells{display:grid;grid-template-columns:1fr 1fr}
-  .fcell{padding:20px 22px}
-  .fcell:nth-child(odd){border-right:1px solid var(--line)}
-  .fcell:nth-child(-n+2){border-bottom:1px solid var(--line)}
-  .fcell h3{margin:0 0 8px;font-size:1.1rem}
-  .fcell p{margin:2px 0;font-size:1.0625rem}
-  .fcell .ftools{margin-top:12px;color:var(--mut);font:600 .95rem/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
-  @media(max-width:640px){.fcells{grid-template-columns:1fr}.fcell{border-right:0!important;border-bottom:1px solid var(--line)}.fcell:last-child{border-bottom:0}}
+${FEATURES_CSS}
   .callout{margin:0 0 2rem;padding:14px 16px;border-radius:12px;border:2px solid var(--tabline);border-left-width:8px;background:var(--card);max-width:68ch}
   .foot{margin-top:22px}.foot pre{margin-top:10px}
   .trouble{margin:8px 0 0;padding-left:1.3em;display:grid;gap:8px}
@@ -892,15 +886,12 @@ ${GLASS_CSS}
   </div>
   </section>
 
-  <section class="ftable" aria-labelledby="features">
-    <h2 id="features" class="fbar">${t.featBar}</h2>
-    <div class="fcells">
-      ${t.feat.map((f) => `<div class="fcell"><h3>${f.t}</h3>${f.lines.map((x) => `<p>${x}</p>`).join("")}<p class="ftools">${f.tools}</p></div>`).join("\n      ")}
-    </div>
-  </section>
+  ${featuresHtml({ eyebrow: t.featEyebrow, h2: t.featH2, cells: t.feat, more: t.featMore, cta: t.featCta })}
 
   <h2 id="faq">${t.faqH2}</h2>
   ${faq.map((f) => `<details class="glass reveal"><summary>${f.q}</summary><p>${f.a}</p></details>`).join("\n  ")}
+
+  ${changelogHtml(CHANGELOG, L, GITHUB_URL)}
   </main>
 
   <footer class="glass">

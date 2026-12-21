@@ -18,12 +18,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.21.0] - 2026-12-21
 
 ### Changed
-- feat(guide): hướng dẫn kết nối bằng Connect (OAuth), không dán token + video hướng dẫn có giọng đọc
+- The guide page explains connecting with the Connect button (OAuth sign-in) instead of pasting a token, and opens with a narrated install video.
 
 ## [2.20.0] - 2026-12-21
 
 ### Changed
-- feat(clone): clone_page gửi ảnh chụp từng section của trang gốc cho AI
+- `clone_page` sends the AI a screenshot of each section of the source page.
 
 ## [2.19.3] - 2026-12-18
 

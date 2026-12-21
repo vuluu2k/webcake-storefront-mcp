@@ -10,160 +10,160 @@ connect WebCake to your AI assistant.
 All you need is one link. No codes at all.
 
 3
-00:00:08.558 --> 00:00:11.989
-First, press the Copy button next to this link.
+00:00:08.558 --> 00:00:12.036
+First, press the copy button next to this link.
 
 4
-00:00:12.939 --> 00:00:18.029
+00:00:12.986 --> 00:00:18.076
 Option one is Claude. The web and
 the desktop app work the same way.
 
 5
-00:00:18.479 --> 00:00:22.095
+00:00:18.526 --> 00:00:22.142
 In Claude, click Plugins in the left sidebar.
 
 6
-00:00:22.545 --> 00:00:26.267
+00:00:22.592 --> 00:00:26.314
 Click Add, then choose Add custom connector.
 
 7
-00:00:26.717 --> 00:00:32.353
+00:00:26.764 --> 00:00:32.401
 Paste the link into the Server
 URL box, then click Continue.
 
 8
-00:00:32.803 --> 00:00:35.609
+00:00:32.851 --> 00:00:35.656
 Give it a name that's easy
 to remember, then click Add.
 
 9
-00:00:36.903 --> 00:00:40.214
+00:00:36.951 --> 00:00:40.261
 The WebCake page opens. Click Connect.
 
 10
-00:00:40.664 --> 00:00:43.501
+00:00:40.711 --> 00:00:43.548
 Claude says it's connected. That's it!
 
 11
-00:00:43.951 --> 00:00:48.216
+00:00:43.998 --> 00:00:48.264
 Click Show all and you'll see
 WebCake in your list of plugins.
 
 12
-00:00:52.751 --> 00:00:59.065
+00:00:52.798 --> 00:00:59.112
 Option two is ChatGPT. Use it in a computer
 browser; the phone app can't do this yet.
 
 13
-00:00:59.515 --> 00:01:04.402
+00:00:59.562 --> 00:01:04.449
 Open ChatGPT's Plugins page, then
 press the Add button at the top.
 
 14
-00:01:04.852 --> 00:01:07.501
+00:01:04.899 --> 00:01:07.548
 Choose Add custom MCP server.
 
 15
-00:01:07.951 --> 00:01:11.024
+00:01:07.998 --> 00:01:11.072
 In the Name box, type a name
 that's easy to remember.
 
 16
-00:01:11.474 --> 00:01:14.376
+00:01:11.522 --> 00:01:14.423
 Then paste the link into the Connection box.
 
 17
-00:01:14.826 --> 00:01:17.407
+00:01:14.873 --> 00:01:17.455
 Leave Authentication set to OAuth.
 
 18
-00:01:17.857 --> 00:01:20.881
+00:01:17.905 --> 00:01:20.928
 Tick “I understand and want to continue”.
 
 19
-00:01:21.331 --> 00:01:24.102
+00:01:21.378 --> 00:01:24.149
 Then press Create as plugin.
 
 20
-00:01:24.552 --> 00:01:26.813
+00:01:24.599 --> 00:01:26.860
 Press Continue to open the WebCake page.
 
 21
-00:01:27.263 --> 00:01:30.615
+00:01:27.310 --> 00:01:30.662
 The WebCake page appears. Just press Connect.
 
 22
-00:01:31.065 --> 00:01:34.423
+00:01:31.112 --> 00:01:34.470
 Done! WebCake is now under Personal.
 
 23
-00:01:34.873 --> 00:01:37.949
+00:01:34.920 --> 00:01:37.996
 Click it to see the plugin's
 page. It's ready to use.
 
 24
-00:01:38.799 --> 00:01:44.131
+00:01:38.846 --> 00:01:44.178
 Option three is Gemini. For now,
 only some accounts have this option.
 
 25
-00:01:44.581 --> 00:01:48.592
+00:01:44.628 --> 00:01:48.639
 If you don't see the Custom button,
 use Claude or ChatGPT instead.
 
 26
-00:01:49.542 --> 00:01:55.163
+00:01:49.589 --> 00:01:55.211
 In Gemini, go to Customize, choose
 Connectors, then press Custom.
 
 27
-00:01:55.613 --> 00:01:57.709
+00:01:55.661 --> 00:01:57.756
 Paste the link.
 
 28
-00:01:58.213 --> 00:01:59.479
+00:01:58.261 --> 00:01:59.526
 Press Next.
 
 29
-00:02:00.813 --> 00:02:03.501
+00:02:00.861 --> 00:02:03.548
 Tick the box to accept the notice from Google.
 
 30
-00:02:03.951 --> 00:02:09.042
+00:02:03.998 --> 00:02:09.089
 Then press Connect. When the WebCake window
 opens, press Connect there and you're done.
 
 31
-00:02:09.892 --> 00:02:14.252
+00:02:09.939 --> 00:02:14.300
 If you use Claude Code in the
 Terminal, it takes just one command.
 
 32
-00:02:14.702 --> 00:02:17.516
+00:02:14.750 --> 00:02:17.563
 Paste this command, then press Enter.
 
 33
-00:02:17.966 --> 00:02:22.310
+00:02:18.013 --> 00:02:22.357
 Start Claude Code, then type slash MCP.
 
 34
-00:02:22.760 --> 00:02:25.613
+00:02:22.807 --> 00:02:25.660
 Pick the WebCake line, then choose Authenticate.
 
 35
-00:02:26.063 --> 00:02:29.416
+00:02:26.110 --> 00:02:29.463
 The browser opens the WebCake page. Press Connect.
 
 36
-00:02:29.866 --> 00:02:33.297
+00:02:29.913 --> 00:02:33.344
 Back in the Terminal, you'll see it's connected.
 
 37
-00:02:34.147 --> 00:02:38.572
+00:02:34.194 --> 00:02:38.619
 All done! Now try asking your
 assistant: List my pages.
 
 38
-00:02:39.022 --> 00:02:43.959
+00:02:39.069 --> 00:02:44.007
 If the assistant asks to use the
 tools, press Allow. Have fun!
