@@ -71,7 +71,7 @@ One sentence to your AI → a finished, **editable** storefront page:
 
 …then **"make the CTA green"** or **"add a 4th feature"** and it edits *only* that block.
 
-> 🤖 Works in **Claude Desktop, Claude Code, Cursor, Windsurf, VS Code**, or any MCP-capable client — and the **build guide + element catalog tools need zero backend calls**, so you can explore the model before pasting a token.
+> 🤖 Works in **Claude Desktop, Claude Code, Cursor, Windsurf, VS Code**, or any MCP-capable client — and the **build guide + element catalog tools need zero backend calls**, so you can explore the model before you even sign in.
 
 ---
 
@@ -86,68 +86,93 @@ blog articles, promotions, combos, themes, customers, and automation — **40 to
 
 | Method | Best for | Auth |
 |--------|----------|------|
-| **npx (local)** — runs on your machine | Personal daily use, full control | browser `login`, or a token + session |
-| **Remote (`serve`)** — self-host Streamable-HTTP | Teams, the claude.ai dialog, always-on | `?jwt=` link / `x-webcake-jwt` header |
+| **Connection link** — the hosted `/mcp` URL | Everyone: claude.ai, Claude desktop, Claude Code, Cursor, VS Code | press *Connect*, sign in to WebCake (OAuth) |
+| **npx (local)** — runs on your machine | Apps without a sign-in button, offline use | `install` opens the browser, you press *Connect* |
 
 The **build + catalog tools** (`get_build_guide`, `list_elements`, `get_element`, `new_section`,
-`validate_page`) work with **zero config**; everything that reads or writes your site needs a token + session.
+`validate_page`) work with **zero config**; everything that reads or writes your site needs you signed in.
 
 ---
 
 ## 🚀 Get connected
 
-Pick **one**. Both hand your AI tool the full storefront toolkit. No coding.
+**No token to copy, ever.** Give your AI app the connection link, press **Connect**, sign in to WebCake, click **Allow**.
+The link is the hosted server's `/mcp` URL (shown on its home page, e.g. `https://<host>/mcp`). An unsigned request gets a
+`401` with `WWW-Authenticate`, so every client that speaks MCP OAuth shows its own Connect / sign-in button.
 
-### ① `npx` — runs on your machine (recommended)
+### ① Claude on the web (claude.ai) or the Claude desktop app
 
-Zero install, always the latest version, needs Node.js 18+. **One line** connects your account and configures your AI apps:
+1. **Settings → Connectors → Add custom connector.**
+2. Name `WebCake Storefront`, URL `https://<host>/mcp` → **Add**.
+3. Press **Connect** → sign in to WebCake → **Allow**. The connector shows as connected.
+
+On a Team / Enterprise plan an admin may need to add the connector first.
+
+### ChatGPT and Gemini (web)
+
+- **ChatGPT** (chatgpt.com, not the phone app): chatgpt.com/plugins → **+** → *Add custom MCP server* → name, URL, OAuth →
+  **Connect** → sign in → **Allow**. Older versions: *Settings → Apps & Connectors → Advanced* (Developer mode).
+- **Gemini** (gemini.google.com): *Connectors* → **+ Custom** → URL → *Next* → accept Google's notice → **Connect** → sign in.
+  Google only offers this to some personal accounts in some countries. Gemini CLI:
+  `gemini mcp add --transport http webcake-storefront https://<host>/mcp`, then `/mcp auth webcake-storefront`.
+
+### ② Claude Code
 
 ```bash
-# Opens the browser — click Connect, your installed IDEs are configured (prod)
-npx -y webcake-storefront-mcp@latest install
-
-# Developers only — step by step: environment, login or token, IDE(s)
-npx -y webcake-storefront-mcp install --dev
-
-# Scripts and CI — every supported IDE, even ones not installed yet
-npx -y webcake-storefront-mcp install --ide all --token <token> --session <session-id>
-
-# Remove the server from every IDE config
-npx -y webcake-storefront-mcp uninstall
+claude mcp add --transport http webcake-storefront https://<host>/mcp
 ```
 
-**`install` asks nothing.** It connects to production, opens your browser so you can click *Connect*, then adds the server
-to every AI app it finds on this computer. Your other servers are kept, and any config file it changes is backed up next to
-the original as `<file>.webcake-storefront-backup`. No AI app found? It says so and exits with an error: install one and run it again,
-or name it with `--ide`.
+Then in Claude Code type `/mcp`, pick **webcake-storefront**, choose **Authenticate**, sign in in the browser.
 
-Need staging or local? `--dev` opens the step-by-step wizard, or skip it with `--env staging` / `--env local`.
+### ③ Cursor, VS Code, Windsurf and other apps
+
+Only the URL goes in the config; the app shows a sign-in button (Cursor: *Settings → MCP*; VS Code asks on first use).
+
+```jsonc
+// Cursor — ~/.cursor/mcp.json (or .cursor/mcp.json in a project)
+{ "mcpServers": { "webcake-storefront": { "url": "https://<host>/mcp" } } }
+
+// VS Code — .vscode/mcp.json
+{ "servers": { "webcake-storefront": { "type": "http", "url": "https://<host>/mcp" } } }
+
+// Windsurf — ~/.codeium/windsurf/mcp_config.json
+{ "mcpServers": { "webcake-storefront": { "serverUrl": "https://<host>/mcp" } } }
+```
+
+**No Connect button?** Reload or restart the app · remove the connection and add it again · sign in to webcake.io in the
+browser first · check the URL ends in `/mcp`.
+
+<details>
+<summary><b>Advanced: run it on your machine with <code>npx</code></b></summary>
+
+Needs Node.js 18+. `install` opens your browser — press *Connect* (nothing to type) — then adds the server to every AI app it
+finds on this computer:
+
+```bash
+npx -y webcake-storefront-mcp@latest install   # browser Connect, every detected IDE (prod)
+npx -y webcake-storefront-mcp install --dev    # developers: step-by-step wizard (environment, IDEs)
+npx -y webcake-storefront-mcp login            # sign in again when the session expires
+npx -y webcake-storefront-mcp uninstall        # remove it from every IDE config
+```
+
+`install` asks nothing. Your other servers are kept, and any config file it changes is backed up next to the original as
+`<file>.webcake-storefront-backup`. No AI app found? It says so and exits with an error: install one and run it again, or
+name it with `--ide` (`claude-desktop`, `claude-code`, `cursor`, `windsurf`, `vscode`, `codex`, `antigravity`, `gemini`,
+`cline`, `kiro`, `opencode`, or `all`). Need staging or local? `--dev`, or `--env staging` / `--env local`.
 
 > **Installed with an older version?** Run `install` again. Older versions wrote VS Code's config under the wrong key, so the
 > server never appeared there, and registered Claude Code for the current folder only.
 
-Targets for `--ide`: `claude-desktop`, `claude-code`, `cursor`, `windsurf`, `vscode`, `codex`, `antigravity`, `gemini`, `cline`, `kiro`, `opencode`, or `all`.
-Just want to run the server (configure by hand)? `npx -y webcake-storefront-mcp`.
+</details>
 
-### ② Reconnect your account — no token copy/paste
-
-```bash
-npx -y webcake-storefront-mcp login
-```
-
-`install` already does this the first time. Use `login` when your token expires: it opens the builder's **connect page**, you click *Connect*, and your token + session are saved locally and picked up automatically.
-
-### Remote URL — self-hosted, nothing per-client to install
+### Self-host the remote server
 
 ```bash
 npx -y webcake-storefront-mcp serve --port 8787
 ```
 
-Then point any client at `http://<host>:8787/mcp?jwt=<TOKEN>` (clients that support headers can send
-`x-webcake-jwt` instead; pick the site in chat with `switch_site`). Server-side secrets like `PEXELS_API_KEY`
-live on the host — handy on a VPS.
-
-> ⚠️ A `?jwt=` link contains your personal token — treat it like a password and use **HTTPS** in production.
+Clients then add `https://<your-host>/mcp` and sign in with Connect, exactly as above (put it behind **HTTPS**).
+Server-side secrets like `PEXELS_API_KEY` live on the host.
 
 ---
 
@@ -178,15 +203,8 @@ could then reach the host process. Prefer fixing the host (non-root user, Chrome
 jwt/wsid (AES-256-GCM); OAuth tokens are only stored as SHA-256 hashes. Without it they stay plaintext and
 the server logs a warning at startup.
 
-<details>
-<summary><b>How to get your token + session</b></summary>
-
-1. Open the WebCake builder and log in.
-2. Open DevTools (`F12`) → **Network** tab → click any API request.
-3. In **Request Headers**: `Authorization: Bearer …` → `WEBCAKE_TOKEN`; `x-session-id: …` → `WEBCAKE_SESSION_ID`.
-4. No site id needed up front — in chat, run `list_my_sites` then `switch_site` to choose the site (remembered next time).
-
-</details>
+Scripts and CI can still set `WEBCAKE_TOKEN` / `WEBCAKE_SESSION_ID` directly; for people, `login` (or Connect on the
+remote URL) fills them in for you.
 
 ---
 

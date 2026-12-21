@@ -55,6 +55,7 @@ src/                — TypeScript source (strict); compiles to dist/
   config.ts         — env presets + resolveSettings() + makeApi() (overrides > env > saved db)
   install.ts        — merges MCP config into every detected IDE's file (keeps a backup; VS Code uses `servers`)
   web-guide.ts      — marketing page at GET /; web-guide-scene.ts holds the liquid-glass CSS + three.js scene (same file in webcake-landing-mcp)
+  guide-video.ts    — narrated install video on GET / (assets/guide/, built by scripts/make-guide-video.mjs: say -v Linh + headless Chrome + ffmpeg); /guide/<file> served with Range; Docker image copies assets/guide, npm package does not. Same file in both repos
   auth/login.ts     — loopback browser login → builderx_spa /mcp-storefront → saves token + session_id to the local db
   http.ts           — remote Streamable-HTTP transport; per-session JWT/site via headers or ?query
   db.ts             — JSON files at ~/.webcake-storefront-mcp/; config + image-alt cache

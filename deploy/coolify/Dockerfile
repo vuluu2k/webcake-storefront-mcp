@@ -50,6 +50,7 @@ WORKDIR /app
 COPY package.json ./
 COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
+COPY assets/guide ./assets/guide
 
 # Run as the unprivileged `node` user that ships with the official image.
 USER node

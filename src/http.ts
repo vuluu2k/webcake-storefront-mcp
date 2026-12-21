@@ -7,6 +7,7 @@
 // /favicon.svg, /health, and a full OAuth 2.1 flow so the claude.ai connector can
 // authenticate. See src/auth/oauth-server.ts for the OAuth AS implementation.
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { serveGuideAsset } from "./guide-video.js";
 import { createHash, randomUUID } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
@@ -460,6 +461,7 @@ export async function startHttpServer(port: number): Promise<void> {
 
   const httpServer = createHttpServer(async (req, res) => {
     const path = (req.url ?? "").split("?")[0];
+    if (serveGuideAsset(req, res, path)) return;
 
     // ---- Favicon / brand icon ----
     // Google s2 (what the claude.ai connector list uses) skips SVG favicons and shows a
