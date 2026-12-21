@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.21.0] - 2026-12-21
+
+### Changed
+- feat(guide): hướng dẫn kết nối bằng Connect (OAuth), không dán token + video hướng dẫn có giọng đọc
+
 ## [2.20.0] - 2026-12-21
 
 ### Changed
