@@ -5,6 +5,14 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.26.0] - 2026-12-21
+
+### Added
+- Trang hướng dẫn tại `GET /` của server `serve` từ xa có thêm mục "Cách hoạt động" với sơ đồ Bạn → AI → MCP → cửa hàng, nối bằng các đường có chấm sáng chạy, kèm năm bước ngắn.
+
+### Changed
+- Video cài đặt trên trang hướng dẫn giờ lấp đầy toàn bộ khung 1280×720 dưới thanh tiêu đề, đoạn quay Claude phủ kín thay vì bị thu nhỏ, và ô phụ đề dưới video rộng bằng video với chữ nằm giữa.
+
 ## [2.25.0] - 2026-12-21
 
 ### Changed

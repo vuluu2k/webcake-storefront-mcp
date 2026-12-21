@@ -5,6 +5,14 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.26.0] - 2026-12-21
+
+### Added
+- The guide page served at `GET /` by the remote `serve` server has a new "How it works" section with a diagram of You → AI → MCP → your store, joined by lines with moving light dots, and five short steps.
+
+### Changed
+- The install videos on the guide page now fill the whole 1280×720 frame below the title bar, with the Claude recording covering the frame instead of shrunk, and the caption box under the video is as wide as the video with centered text.
+
 ## [2.25.0] - 2026-12-21
 
 ### Changed
