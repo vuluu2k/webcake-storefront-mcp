@@ -19,7 +19,7 @@
 
 import { readFileSync } from "node:fs";
 import { guideVideoHtml } from "./guide-video.js";
-import { featuresHtml, changelogHtml, FEATURES_CSS, type FeatureCell, type ChangelogEntry } from "./guide-features.js";
+import { featuresHtml, howHtml, changelogHtml, FEATURES_CSS, type FeatureCell, type ChangelogEntry } from "./guide-features.js";
 
 // The MCP endpoint is {ENDPOINT} = <origin>/mcp. It answers an unsigned request with
 // 401 + WWW-Authenticate (OAuth), so a client given only the URL shows a Connect button
@@ -204,6 +204,10 @@ type Strings = {
   featCta: string;
   faqH2: string;
   footGuide: string;
+  howH2: string;
+  howAria: string;
+  howNodes: { t: string; s: string; icon: string }[];
+  howSteps: { t: string; d: string }[];
   switchLabel: string;
 };
 
@@ -331,6 +335,21 @@ const T: Record<Lang, Strings> = {
     featCta: "Cài ngay",
     faqH2: "Câu hỏi thường gặp",
     footGuide: "Tài liệu",
+    howH2: "Cách hoạt động",
+    howAria: "Luồng từ bạn đến cửa hàng của bạn",
+    howNodes: [
+      { t: "Bạn", s: "nói điều bạn muốn", icon: "you" },
+      { t: "Trợ lý AI", s: "Claude · Cursor · Windsurf…", icon: "ai" },
+      { t: "WebCake MCP", s: "lưu và kiểm tra giúp bạn", icon: "plug" },
+      { t: "Cửa hàng của bạn", s: "trang thật, đang chạy", icon: "store" },
+    ],
+    howSteps: [
+      { t: "Bạn nói điều mình muốn", d: "Nhắn như nhắn đồng nghiệp: “Tạo trang sản phẩm áo thun có nút mua ngay.”" },
+      { t: "AI tìm đúng công cụ qua MCP", d: "MCP cho AI biết WebCake làm được gì và phải yêu cầu thế nào." },
+      { t: "WebCake làm bằng tài khoản của bạn", d: "Bạn chỉ bấm Kết nối một lần. AI không biết mật khẩu của bạn." },
+      { t: "Trang được dựng từng phần", d: "Sản phẩm, nội dung, nút mua lần lượt được lưu. Đây là trang thật, bạn vẫn sửa được." },
+      { t: "AI gửi link cho bạn xem", d: "Chưa ưng chỗ nào thì nói tiếp, AI sửa đúng chỗ đó." },
+    ],
     switchLabel: "English",
   },
   en: {
@@ -456,6 +475,21 @@ const T: Record<Lang, Strings> = {
     featCta: "Install now",
     faqH2: "Frequently asked questions",
     footGuide: "Docs",
+    howH2: "How it works",
+    howAria: "The flow from you to your store",
+    howNodes: [
+      { t: "You", s: "say what you want", icon: "you" },
+      { t: "AI assistant", s: "Claude · Cursor · Windsurf…", icon: "ai" },
+      { t: "WebCake MCP", s: "saves and checks it for you", icon: "plug" },
+      { t: "Your store", s: "a real, live page", icon: "store" },
+    ],
+    howSteps: [
+      { t: "You say what you want", d: "Type like messaging a colleague: “Build a T-shirt product page with a buy button.”" },
+      { t: "The AI finds the right tool through MCP", d: "MCP tells the AI what WebCake can do and how to ask for it." },
+      { t: "WebCake works on your account", d: "You click Connect once. The AI never sees your password." },
+      { t: "The page goes up section by section", d: "Products, content and the buy button are saved one by one. It is a real page you can keep editing." },
+      { t: "The AI sends you the link", d: "Not quite right? Say so and it changes just that part." },
+    ],
     switchLabel: "Tiếng Việt",
   },
 };
@@ -822,6 +856,7 @@ ${PAGE_CSS}
 
   <main id="main" tabindex="-1">
   ${featuresHtml({ eyebrow: t.featEyebrow, h2: t.featH2, cells: t.feat, more: t.featMore, cta: t.featCta })}
+  ${howHtml({ h2: t.howH2, aria: t.howAria, nodes: t.howNodes, steps: t.howSteps })}
 
   <section class="connect" aria-labelledby="connect">
   <h2 id="connect">${t.connectH2}</h2>
