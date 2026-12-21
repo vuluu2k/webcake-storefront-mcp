@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.25.0] - 2026-12-21
+
+### Changed
+- Trang hướng dẫn tại `GET /` của server `serve` từ xa giờ dùng màu thương hiệu Webcake, kèm ảnh xem trước mới (`og.png`) cùng phần mở đầu và ảnh thumbnail mới cho video cài đặt.
+
 ## [2.24.0] - 2026-12-21
 
 ### Added
