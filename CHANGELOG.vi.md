@@ -5,6 +5,11 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.23.0] - 2026-12-21
+
+### Changed
+- Trang hướng dẫn tại `GET /` của server `serve` từ xa ngắn gọn hơn, hiển thị hai cách kết nối (link hoặc npx) đồng bộ với các tab video, kèm bảng tính năng 2×2.
+
 ## [2.22.0] - 2026-12-21
 
 ### Changed
