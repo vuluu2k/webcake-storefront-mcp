@@ -5,6 +5,16 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.26.1] - 2026-12-22
+
+### Changed
+- Video cài đặt trên trang hướng dẫn tại `GET /` của server `serve` từ xa giờ hiển thị cửa sổ trình duyệt, ứng dụng và Terminal toàn màn hình, không còn lộ nền xung quanh.
+- Đoạn quay Claude trong video cài đặt giờ chỉ làm mờ thông tin cá nhân, nên danh sách plugin và mục Webcake hiện rõ.
+
+### Fixed
+- Chữ trong video cài đặt trên trang hướng dẫn nét hơn và không còn bị nhòe, vì video giờ được render ở 1920×1080 với chất lượng cao hơn.
+- Các chấm timeline trong danh sách "Có gì mới" trên trang hướng dẫn giờ nằm đúng giữa đường kẻ.
+
 ## [2.26.0] - 2026-12-21
 
 ### Added

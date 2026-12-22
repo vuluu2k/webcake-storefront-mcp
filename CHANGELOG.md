@@ -5,6 +5,16 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.26.1] - 2026-12-22
+
+### Changed
+- The install videos on the guide page served at `GET /` by the remote `serve` server now show the browser, app and Terminal windows full screen, with no background visible around them.
+- The Claude recording in the install video now blurs only personal information, so the plugin list and the Webcake entry are clearly visible.
+
+### Fixed
+- Text in the install videos on the guide page is sharper and no longer smeared, as the videos are now rendered at 1920×1080 with higher quality.
+- The timeline dots in the guide page's "What's new" list now sit centered on the line.
+
 ## [2.26.0] - 2026-12-21
 
 ### Added
