@@ -49,118 +49,118 @@ Bấm Show all, bạn sẽ thấy WebCake
 trong danh sách plugin của mình.
 
 12
-00:00:52.798 --> 00:00:59.112
+00:00:50.198 --> 00:00:56.512
 Cách thứ hai là ChatGPT. Bạn dùng trên trình duyệt
 máy tính nha, ứng dụng điện thoại chưa làm được.
 
 13
-00:00:59.562 --> 00:01:04.449
+00:00:56.962 --> 00:01:01.849
 Bạn mở trang Plugin của ChatGPT,
 rồi bấm nút Thêm ở góc trên.
 
 14
-00:01:04.899 --> 00:01:07.548
+00:01:02.299 --> 00:01:04.948
 Chọn Thêm server MCP tùy chỉnh.
 
 15
-00:01:07.998 --> 00:01:11.072
+00:01:05.398 --> 00:01:08.472
 Ô Tên, bạn gõ một cái tên cho dễ nhớ.
 
 16
-00:01:11.522 --> 00:01:14.423
+00:01:08.922 --> 00:01:11.823
 Rồi dán đường link vào ô Kết nối.
 
 17
-00:01:14.873 --> 00:01:17.455
+00:01:12.273 --> 00:01:14.855
 Phần Xác thực thì để nguyên OAuth nha.
 
 18
-00:01:17.905 --> 00:01:20.928
+00:01:15.305 --> 00:01:18.328
 Đánh dấu ô Tôi hiểu và muốn tiếp tục.
 
 19
-00:01:21.378 --> 00:01:24.149
+00:01:18.778 --> 00:01:21.549
 Rồi bấm Tạo dưới dạng plugin.
 
 20
-00:01:24.599 --> 00:01:26.860
+00:01:21.999 --> 00:01:24.260
 Bấm Tiếp tục để mở trang WebCake.
 
 21
-00:01:27.310 --> 00:01:30.662
+00:01:24.710 --> 00:01:28.062
 Trang WebCake hiện ra, bạn bấm Kết nối là được.
 
 22
-00:01:31.112 --> 00:01:34.470
+00:01:28.512 --> 00:01:31.870
 Xong! WebCake đã nằm trong mục Cá nhân rồi.
 
 23
-00:01:34.920 --> 00:01:37.996
+00:01:32.320 --> 00:01:35.396
 Bấm vào là thấy trang của plugin, dùng được ngay.
 
 24
-00:01:38.846 --> 00:01:44.178
+00:01:36.246 --> 00:01:41.578
 Cách thứ ba là Gemini. Mục này hiện
 mới có ở một số tài khoản thôi nha.
 
 25
-00:01:44.628 --> 00:01:48.639
+00:01:42.028 --> 00:01:46.039
 Nếu không thấy nút Custom, bạn
 dùng Claude hoặc ChatGPT nha.
 
 26
-00:01:49.589 --> 00:01:55.211
+00:01:46.989 --> 00:01:52.611
 Trong Gemini, bạn vào Customize,
 chọn Connectors, rồi bấm Custom.
 
 27
-00:01:55.661 --> 00:01:57.756
+00:01:53.061 --> 00:01:55.156
 Rồi bạn dán đường link vào.
 
 28
-00:01:58.261 --> 00:01:59.526
+00:01:55.661 --> 00:01:56.926
 Bấm Next.
 
 29
-00:02:00.861 --> 00:02:03.548
+00:01:58.261 --> 00:02:00.948
 Đánh dấu đồng ý với thông báo của Google.
 
 30
-00:02:03.998 --> 00:02:09.089
+00:02:01.398 --> 00:02:06.489
 Rồi bấm Connect. Cửa sổ WebCake
 hiện ra thì bấm Kết nối là xong.
 
 31
-00:02:09.939 --> 00:02:14.300
+00:02:07.339 --> 00:02:11.700
 Còn nếu bạn dùng Claude Code trong
 Terminal, thì chỉ cần một lệnh thôi.
 
 32
-00:02:14.750 --> 00:02:17.563
+00:02:12.150 --> 00:02:14.963
 Bạn dán lệnh này vào, rồi nhấn Enter.
 
 33
-00:02:18.013 --> 00:02:22.357
+00:02:15.413 --> 00:02:19.757
 Mở Claude Code, rồi gõ gạch chéo MCP.
 
 34
-00:02:22.807 --> 00:02:25.660
+00:02:20.207 --> 00:02:23.060
 Chọn dòng WebCake, rồi chọn Xác thực.
 
 35
-00:02:26.110 --> 00:02:29.463
+00:02:23.510 --> 00:02:26.863
 Trình duyệt mở trang WebCake, bạn bấm Kết nối.
 
 36
-00:02:29.913 --> 00:02:33.344
+00:02:27.313 --> 00:02:30.744
 Quay lại Terminal là thấy đã kết nối rồi nha.
 
 37
-00:02:34.194 --> 00:02:38.619
+00:02:31.594 --> 00:02:36.019
 Xong rồi đó! Giờ bạn hỏi thử trợ
 lý: Liệt kê các trang của tôi.
 
 38
-00:02:39.069 --> 00:02:44.007
+00:02:36.469 --> 00:02:41.407
 Trợ lý xin phép dùng công cụ thì bạn bấm
 Cho phép nha. Chúc bạn làm việc vui!
