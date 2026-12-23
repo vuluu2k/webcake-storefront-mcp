@@ -5,6 +5,15 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.27.0] - 2026-12-23
+
+### Changed
+- In `always_confirm` mode (the default), `create_product`, `update_product`, `delete_product`, `set_product_published`, `create_product_category`, `update_product_category`, `delete_product_category`, `create_or_update_review`, `create_contact`, `upsert_customer_tag`, `assign_customer_tags`, `create_automation`, `update_automation`, `delete_automation`, `send_mail`, `create_appointment_calendar`, `update_appointment_calendar` and `create_course` now only return a preview until called again with `confirm: true`, while `auto_apply` mode runs them immediately.
+- The Terminal text in the install videos on the guide page served at `GET /` by the remote `serve` server is larger, and long lines wrap.
+
+### Fixed
+- The install videos on the guide page now zoom to fit the dialog or area being used at each step, without cutting off its edges.
+
 ## [2.26.1] - 2026-12-22
 
 ### Changed

@@ -5,6 +5,15 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.27.0] - 2026-12-23
+
+### Changed
+- Ở chế độ `always_confirm` (mặc định), `create_product`, `update_product`, `delete_product`, `set_product_published`, `create_product_category`, `update_product_category`, `delete_product_category`, `create_or_update_review`, `create_contact`, `upsert_customer_tag`, `assign_customer_tags`, `create_automation`, `update_automation`, `delete_automation`, `send_mail`, `create_appointment_calendar`, `update_appointment_calendar` và `create_course` giờ chỉ trả về bản xem trước cho đến khi được gọi lại với `confirm: true`, còn chế độ `auto_apply` thì thực hiện ngay.
+- Chữ Terminal trong video cài đặt trên trang hướng dẫn tại `GET /` của server `serve` từ xa giờ to hơn, và dòng dài tự xuống dòng.
+
+### Fixed
+- Video cài đặt trên trang hướng dẫn giờ phóng to vừa đúng hộp thoại hoặc vùng đang thao tác ở mỗi bước, không còn cắt mất mép.
+
 ## [2.26.1] - 2026-12-22
 
 ### Changed
