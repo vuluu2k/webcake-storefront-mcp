@@ -35,6 +35,7 @@ import { registerSitePlanTools } from "./site-plans.js";
 import { registerApiGatewayTools } from "./api-gateway.js";
 import { registerPageCodeTools } from "./page-code.js";
 import { registerCloneTools } from "./clone.js";
+import { getConfirmMode } from "./context.js";
 import { readFileSync } from "node:fs";
 import { FAMILIES, familyTool, exampleArgs } from "./families.js";
 
@@ -160,6 +161,32 @@ export function toolAnnotations(name: string): { readOnlyHint?: boolean; destruc
 
 const errorResult = (text: string): McpResult => ({ content: [{ type: "text", text }], isError: true });
 
+/** Store-management writes (products, categories, reviews, customers/contacts, automations, mail,
+ *  bookings, courses) pause for the shop owner's OK in always_confirm mode: the first call returns
+ *  what would run, the second with confirm:true runs it. Page/site building is not gated here. */
+export const STORE_CONFIRM = new Set([
+  "create_product", "update_product", "delete_product", "set_product_published",
+  "create_product_category", "update_product_category", "delete_product_category",
+  "create_or_update_review", "create_contact", "upsert_customer_tag", "assign_customer_tags",
+  "create_automation", "update_automation", "delete_automation", "send_mail",
+  "create_appointment_calendar", "update_appointment_calendar", "create_course",
+]);
+function gateStoreWrite(e: ToolEntry): void {
+  const run = e.handler;
+  e.shape = { ...e.shape, confirm: z.boolean().optional().describe("true = the user approved this store change; omitted = preview only") };
+  e.handler = (args: any, extra?: any) => {
+    const { confirm, ...rest } = args || {};
+    if (confirm === true || getConfirmMode() === "auto_apply") return run(rest, extra);
+    const text = JSON.stringify({
+      confirm_required: true,
+      tool: e.name,
+      would_run_with: rest,
+      next: `Nothing was changed. Show the user this store change in plain words, ask for their OK, then call ${e.name} again with the same arguments plus confirm:true.`,
+    });
+    return { content: [{ type: "text", text }] };
+  };
+}
+
 /** A sample call in inputSchema.examples (JSON Schema keyword): where verifymcp.io's usage-examples
  *  check looks — an "Example:" line in the description scores as no example. */
 const withExample = <T extends z.ZodObject<any>>(schema: T, example: Record<string, unknown>): T => schema.meta({ examples: [example] }) as T;
@@ -195,7 +222,10 @@ export function installTools(
   }
 
   const registry = new Map<string, ToolEntry>();
-  for (const e of collector.entries) registry.set(e.name, e);
+  for (const e of collector.entries) {
+    if (STORE_CONFIRM.has(e.name)) gateStoreWrite(e);
+    registry.set(e.name, e);
+  }
 
   const native = resolveNativeGroups(opts.tools ?? process.env.WEBCAKE_TOOLS);
 

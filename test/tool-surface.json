@@ -1,5 +1,5 @@
 {
- "tokens": 15166,
+ "tokens": 15214,
  "tools": {
   "page": {
    "required": [
@@ -670,6 +670,9 @@
     "variations": {
      "type": "any"
     },
+    "confirm": {
+     "type": "any"
+    },
     "product_id": {
      "type": "any"
     },
@@ -713,6 +716,9 @@
      "type": "any"
     },
     "slug": {
+     "type": "any"
+    },
+    "confirm": {
      "type": "any"
     },
     "id": {

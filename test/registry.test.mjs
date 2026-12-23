@@ -169,3 +169,23 @@ test("core tool budget: image alt/SEO stays on-demand", () => {
   // 136 = 133 + api_find/api_get/api_call: 3 tools that reach the ~550 routes no dedicated tool covers.
   assert.ok(names.length <= 136, `core grew to ${names.length} tools — move a group on-demand or raise this deliberately`);
 });
+
+test("store-management writes wait for confirm:true; page building is not gated", async () => {
+  const { runWithConfigScope } = await import("../dist/db.js");
+  const calls = [];
+  const api = new Proxy({}, { get: (_, k) => async (...a) => { calls.push(k); return { data: {} }; } });
+  const s = createServer(api, {});
+  const product = (args) => meta(s, "product").handler({ action: "create_product", name: "Áo", price: 100000, ...args }, {});
+  await runWithConfigScope({ values: { confirm_mode: "always_confirm" } }, async () => {
+    const r = safe((await product({})).content[0].text);
+    assert.equal(r.confirm_required, true);
+    assert.equal(r.would_run_with.name, "Áo");
+    assert.equal(calls.length, 0, "the preview must not call the backend");
+    await product({ confirm: true });
+    assert.ok(calls.length > 0, "confirm:true runs it");
+    assert.ok(!("confirm" in toolEntries(s).get("create_page").shape), "page tools keep their old flow");
+  });
+  calls.length = 0;
+  await runWithConfigScope({ values: { confirm_mode: "auto_apply" } }, () => product({}));
+  assert.ok(calls.length > 0, "auto_apply skips the gate");
+});

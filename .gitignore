@@ -10,3 +10,9 @@ webcake-mcp.db-shm
 src/changelog.json
 .playwright-mcp/
 test/fidelity/out/
+
+# OS / local tool state (never commit)
+.DS_Store
+.claude/settings.local.json
+.remember/
+*.log
