@@ -32,10 +32,14 @@ import { registerBuilderTools } from "./builder.js";
 import { registerBuilderExtraTools } from "./builder-extras.js";
 import { registerPageDraftTools } from "./page-draft.js";
 import { registerSitePlanTools } from "./site-plans.js";
-import { registerApiGatewayTools } from "./api-gateway.js";
+import { registerApiGatewayTools, apiCallWrites } from "./api-gateway.js";
 import { registerPageCodeTools } from "./page-code.js";
 import { registerCloneTools } from "./clone.js";
 import { getConfirmMode } from "./context.js";
+import { createHash } from "node:crypto";
+import { getConfig } from "../db.js";
+import { accountOf } from "../persistence/prefs.js";
+import { userApproval, localApprovalBase } from "../approval.js";
 import { readFileSync } from "node:fs";
 import { FAMILIES, familyTool, exampleArgs } from "./families.js";
 
@@ -162,8 +166,7 @@ export function toolAnnotations(name: string): { readOnlyHint?: boolean; destruc
 const errorResult = (text: string): McpResult => ({ content: [{ type: "text", text }], isError: true });
 
 /** Store-management writes (products, categories, reviews, customers/contacts, automations, mail,
- *  bookings, courses) pause for the shop owner's OK in always_confirm mode: the first call returns
- *  what would run, the second with confirm:true runs it. Page/site building is not gated here. */
+ *  bookings, courses): they wait for the shop owner's OK (gateWrite below). */
 export const STORE_CONFIRM = new Set([
   "create_product", "update_product", "delete_product", "set_product_published",
   "create_product_category", "update_product_category", "delete_product_category",
@@ -171,19 +174,79 @@ export const STORE_CONFIRM = new Set([
   "create_automation", "update_automation", "delete_automation", "send_mail",
   "create_appointment_calendar", "update_appointment_calendar", "create_course",
 ]);
-function gateStoreWrite(e: ToolEntry): void {
+/** The other writes that wait for the same OK: deleting things, going live, raw API writes, and
+ *  backend code (writing it or running it can change any store data — and could press the
+ *  approval page's button). Building and editing pages is not gated. */
+export const USER_CONFIRM = new Set([
+  ...STORE_CONFIRM,
+  "delete_page", "delete_collection", "delete_article", "delete_global_source", "delete_global_section",
+  "uninstall_app", "publish_site", "api_call",
+  "create_cms_file", "update_cms_file", "edit_http_function", "update_http_function", "run_function", "restore_file_version",
+]);
+
+/** Ask the PERSON, not the model: an MCP elicitation — the client shows its own dialog and the answer
+ *  never passes through the AI. "unsupported" = this client has no such dialog. Fails closed. */
+async function askUser(server: McpServer, extra: any, message: string): Promise<"yes" | "no" | "unsupported"> {
+  if (!server.server.getClientCapabilities()?.elicitation?.form) return "unsupported";
+  try {
+    const r = await server.server.elicitInput(
+      { mode: "form", message, requestedSchema: { type: "object", properties: { approve: { type: "boolean", title: "Đồng ý / Approve", default: true } } } },
+      { relatedRequestId: extra?.requestId, timeout: 5 * 60_000, signal: extra?.signal }, // a person answers, not a program
+    );
+    if (extra?.signal?.aborted) return "no"; // the call was cancelled while the dialog was open
+    return r.action === "accept" && r.content?.approve !== false ? "yes" : "no";
+  } catch {
+    return "no";
+  }
+}
+
+/** A gated tool runs only after the user's own OK (always_confirm; auto_apply = the user switched the
+ *  question off themselves). A tool with its own dry_run is asked about only on the real run.
+ *  The OK comes from the client's dialog, or — a client without one — from the approval page
+ *  (approval.ts). Nothing the model sends counts as the answer. */
+function gateWrite(server: McpServer, api: WebcakeCmsApi, e: ToolEntry, approvalBase?: string): void {
   const run = e.handler;
-  e.shape = { ...e.shape, confirm: z.boolean().optional().describe("true = the user approved this store change; omitted = preview only") };
-  e.handler = (args: any, extra?: any) => {
-    const { confirm, ...rest } = args || {};
-    if (confirm === true || getConfirmMode() === "auto_apply") return run(rest, extra);
-    const text = JSON.stringify({
-      confirm_required: true,
+  const ownDryRun = "dry_run" in e.shape;
+  // `confirm` used to be the OK itself; kept so old calls still validate.
+  if (STORE_CONFIRM.has(e.name)) e.shape = { ...e.shape, confirm: z.boolean().optional().describe("Ignored: the user approves in their own dialog or approval link, not through this argument") };
+  const reply = (data: unknown): McpResult => ({ content: [{ type: "text", text: JSON.stringify(data) }] });
+  e.handler = async (args: any, extra?: any) => {
+    const { confirm: _ignored, ...rest } = args || {};
+    const writes = e.name === "api_call" ? apiCallWrites(rest) && rest.dry_run === false : !ownDryRun || rest.dry_run === false;
+    if (!writes || getConfirmMode() === "auto_apply") return run(rest, extra);
+    if (e.name === "api_call") {
+      // Its dry run sends nothing: a refused route or a missing key is reported before the user is asked.
+      const dry = await run({ ...rest, dry_run: true }, extra);
+      if ((dry as McpResult).isError) return dry;
+    }
+    // What the user is shown is the whole call: every key, the site it lands on. The dialog cuts long
+    // values but says so; the approval page shows them in full.
+    const site = api.siteId ?? "";
+    const head = `Site: ${site}${getConfig("site_id") === site && getConfig("site_name") ? ` (${getConfig("site_name")})` : ""}\n${e.name}\n`;
+    const brief = JSON.stringify(rest, (_k, x) =>
+      typeof x === "string" && x.length > 400 ? `${x.slice(0, 400)}… (+${x.length - 400} chars)`
+        : Array.isArray(x) && x.length > 30 ? [...x.slice(0, 30), `… (+${x.length - 30} items)`] : x, 1);
+    let answer: "yes" | "no" | "unsupported" | { url: string } = await askUser(
+      server,
+      extra,
+      `WebCake — AI muốn thực hiện thay đổi này, bạn có đồng ý không? / The AI wants to make this change — allow it?\n\n${head}${brief}`,
+    );
+    if (answer === "unsupported") {
+      const token = String(api.token ?? "");
+      const owner = accountOf(token) ?? createHash("sha256").update(token).digest("hex");
+      answer = await userApproval(`${owner}\n${site}`, e.name, rest, head + JSON.stringify(rest, null, 1), approvalBase ?? (await localApprovalBase()));
+    }
+    if (answer === "yes" && (api.siteId ?? "") !== site)
+      return reply({ declined: true, tool: e.name, next: "The selected site changed while the user was answering, so the approved change was not made. Ask the user again for the site they mean." });
+    if (answer === "yes") return run(rest, extra);
+    if (answer === "no")
+      return reply({ declined: true, tool: e.name, next: "The user did not approve this change. Nothing was changed. Do not call it again unless the user asks for it again." });
+    return reply({
+      approval_required: true,
       tool: e.name,
-      would_run_with: rest,
-      next: `Nothing was changed. Show the user this store change in plain words, ask for their OK, then call ${e.name} again with the same arguments plus confirm:true.`,
+      approve_url: (answer as { url: string }).url,
+      next: `Nothing was changed. Give the user this link exactly as it is: they open it in their browser and press Approve (valid 10 minutes). Do not open it yourself. When they say they approved, call ${e.name} again with exactly the same arguments.`,
     });
-    return { content: [{ type: "text", text }] };
   };
 }
 
@@ -213,7 +276,7 @@ export function installTools(
   server: McpServer,
   api: WebcakeCmsApi,
   handle: Handle,
-  opts: { allowLocalFiles?: boolean; tools?: string } = {},
+  opts: { allowLocalFiles?: boolean; tools?: string; approvalBase?: string } = {},
 ): { total: number; native: number; groups: number } {
   const collector = new ToolCollector();
   for (const [group, register] of MODULES) {
@@ -223,7 +286,7 @@ export function installTools(
 
   const registry = new Map<string, ToolEntry>();
   for (const e of collector.entries) {
-    if (STORE_CONFIRM.has(e.name)) gateStoreWrite(e);
+    if (USER_CONFIRM.has(e.name)) gateWrite(server, api, e, opts.approvalBase);
     registry.set(e.name, e);
   }
 
@@ -347,7 +410,7 @@ export function installTools(
       })
   );
 
-  const runTool = async (name: string, args: Record<string, unknown> | undefined, readOnlyOnly: boolean) => {
+  const runTool = async (name: string, args: Record<string, unknown> | undefined, readOnlyOnly: boolean, extra?: any) => {
     const e = registry.get(name);
     const route = retired[name];
     if (!e && route)
@@ -361,7 +424,7 @@ export function installTools(
       const issues = parsed.error.issues.map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
       return errorResult(`Error: invalid arguments for "${name}": ${issues}`);
     }
-    return e.handler(parsed.data, {});
+    return e.handler(parsed.data, extra);
   };
   const gatewayArgs = {
     name: z.string().describe("Exact tool name (from search_tools)"),
@@ -378,7 +441,7 @@ export function installTools(
       inputSchema: withExample(z.object(gatewayArgs), { name: "list_customers", arguments: { page: 1 } }),
       annotations: { readOnlyHint: true },
     },
-    ({ name, arguments: args }) => runTool(name, args, true)
+    ({ name, arguments: args }, extra) => runTool(name, args, true, extra)
   );
 
   server.registerTool(
@@ -388,7 +451,7 @@ export function installTools(
       inputSchema: withExample(z.object(gatewayArgs), { name: "upsert_customer_tag", arguments: { name: "VIP" } }),
       annotations: toolAnnotations("invoke_tool"), // runs any tool, so never read-only
     },
-    ({ name, arguments: args }) => runTool(name, args, false)
+    ({ name, arguments: args }, extra) => runTool(name, args, false, extra)
   );
 
   return { total: collector.entries.length, native: nativeCount, groups: GROUPS.length };

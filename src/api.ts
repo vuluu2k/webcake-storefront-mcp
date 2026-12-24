@@ -116,6 +116,9 @@ export class WebcakeCmsApi {
     const ownAuth = !extraHeaders?.Authorization;
     if (ownAuth && !retried && jwtExpired(this.token) && (await this.renewAuth())) return this.request(method, path, opts, true);
 
+    // Ids are interpolated into paths, and new URL() resolves "..", "?" and "#": one of those in
+    // an id would send the call to ANOTHER route than the one the tool checked (and its guards).
+    if (/[?#\\]|(^|\/)(?:\.|%2e){1,2}(?=\/|$)/i.test(path)) throw new Error(`Refused: "${path}" is not a valid API path (an id contains "..", "?", "#" or "\\").`);
     const url = new URL(`${this.baseUrl}${path}`);
     if (query) {
       for (const [k, v] of Object.entries(query)) {

@@ -200,10 +200,12 @@ cảnh báo lúc khởi động.
 | **Thương mại** | sản phẩm · đơn hàng · collection · khuyến mãi · combo | token + session |
 | **Nội dung & store** | bài blog · theme / site style · app · khách hàng · `send_mail` | token + session |
 | **Code backend** | CRUD HTTP-function (`get_http_function`, `edit_http_function`, `run_function`, `debug_function`…) | token + session |
-| **Ngữ cảnh** | `get_current_context` · `list_my_sites` · `switch_site` · `update_auth` · `toggle_confirm_mode` | token |
+| **Ngữ cảnh** | `get_current_context` · `list_my_sites` · `switch_site` · `update_auth` | token |
 | **Gói cước site** | `get_site_subscription` (gói hiện tại, trạng thái, số ngày còn lại) · `count_my_sites` (theo gói / tên miền riêng / thùng rác) · `list_plans` | token |
 
 Mọi thao tác ghi **mặc định `dry_run=true`** — xem trước thay đổi, chỉ đụng site khi bạn chạy lại với `dry_run=false`.
+Dựng và sửa trang chỉ cần bước xem trước đó. **Dữ liệu cửa hàng, thao tác xóa, publish, ghi qua API và code backend (viết hoặc chạy HTTP function) cần chính bạn đồng ý**: ứng dụng AI hiện hộp thoại xác nhận, hoặc — nếu ứng dụng không có — AI đưa bạn một đường dẫn tới trang để bấm Đồng ý. Không thứ gì AI gửi lên được tính là câu trả lời của bạn.
+Muốn tắt cả hai, **chính bạn** đặt `WEBCAKE_CONFIRM_MODE=auto_apply` trong cấu hình MCP (hoặc `?confirm_mode=auto_apply` trên URL connector từ xa) — AI không có tool nào đổi được chế độ này.
 
 ## 💬 Prompt gợi ý
 

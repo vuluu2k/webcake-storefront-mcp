@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { getConfig, setConfig } from "../db.js";
+import { getConfig, inConfigScope, setConfig } from "../db.js";
 import { resolvePreviewUrl, ENVIRONMENTS } from "../config.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { WebcakeCmsApi } from "../api.js";
@@ -20,9 +20,14 @@ export function getSavedConfig() {
  * Get confirm mode for update operations.
  * - "always_confirm" (default): dry_run=true, AI must show diff and ask user before applying
  * - "auto_apply": dry_run=false, changes apply immediately without confirmation
+ *
+ * Only the USER sets it, outside the conversation: WEBCAKE_CONFIRM_MODE in the MCP config (stdio),
+ * ?confirm_mode= / x-webcake-confirm-mode on the connector URL (remote, put in the session scope by
+ * http.ts). No tool writes it, and a value an older version's tool saved is ignored.
  */
-export function getConfirmMode() {
-  return getConfig("confirm_mode") || "always_confirm";
+export function getConfirmMode(): "always_confirm" | "auto_apply" {
+  const mode = inConfigScope() ? getConfig("confirm_mode") : process.env.WEBCAKE_CONFIRM_MODE;
+  return mode === "auto_apply" ? "auto_apply" : "always_confirm";
 }
 
 /**
@@ -130,7 +135,7 @@ export function registerContextTools(server: McpServer, api: WebcakeCmsApi, hand
               }
             : null,
           confirm_mode: getConfirmMode(),
-          hint: "Use list_my_sites to see all sites, switch_site to change site. Use toggle_confirm_mode to switch between 'always_confirm' (safe) and 'auto_apply' (fast).",
+          hint: "Use list_my_sites to see all sites, switch_site to change site. confirm_mode is set by the user only (WEBCAKE_CONFIRM_MODE in the MCP config, or ?confirm_mode= on the connector URL) — no tool changes it.",
         };
       })
   );
@@ -336,25 +341,6 @@ export function registerContextTools(server: McpServer, api: WebcakeCmsApi, hand
             name: [(me as any).data.first_name, (me as any).data.last_name].filter(Boolean).join(" ") || null,
           },
           current_site_id: api.siteId,
-        };
-      })
-  );
-
-  server.tool(
-    "toggle_confirm_mode",
-    `Update tools either show a diff and wait for approval ("always_confirm", default) or apply at once ("auto_apply"). Persists. Set on "tự động"/"không cần hỏi" (auto_apply) or "hỏi trước"/"luôn hỏi" (always_confirm).`,
-    {
-      mode: z.enum(["always_confirm", "auto_apply"]).describe("always_confirm | auto_apply"),
-    },
-    ({ mode }) =>
-      handle(async () => {
-        setConfig("confirm_mode", mode);
-        return {
-          confirm_mode: mode,
-          saved: true,
-          description: mode === "always_confirm"
-            ? "Update tools will now preview changes (dry_run) and require your confirmation before saving."
-            : "Update tools will now apply changes immediately without preview. Use with caution.",
         };
       })
   );

@@ -16,6 +16,7 @@ import type { WebcakeCmsApi } from "./api.js";
 import { runWithConfigScope, type ConfigScope } from "./db.js";
 import { accountOf, loadPrefs, savePref } from "./persistence/prefs.js";
 import { makeApi, resolveEnv, ENVIRONMENTS, DEFAULT_ENV } from "./config.js";
+import { handleApproval } from "./approval.js";
 import { landingHtml, faviconSvg, ogImageSvg, normalizeLang, ICON_PNG, OG_PNG } from "./web-guide.js";
 import { privacyHtml, termsHtml } from "./legal.js";
 import { enableSsrfGuard } from "./ssrf.js";
@@ -78,6 +79,7 @@ const QUERY_TO_HEADER: Record<string, string> = {
   wsid: "x-webcake-session-id",
   env: "x-webcake-env",
   tools: "x-webcake-tools",
+  confirm_mode: "x-webcake-confirm-mode",
 };
 
 function header(req: IncomingMessage, name: string): string | undefined {
@@ -522,6 +524,14 @@ export async function startHttpServer(port: number): Promise<void> {
       return;
     }
 
+    // ---- Approval page: the user's own OK for a gated write (approval.ts) ----
+    try {
+      if (await handleApproval(req, res, path)) return;
+    } catch {
+      if (!res.headersSent) res.writeHead(500).end();
+      return;
+    }
+
     // ---- OAuth 2.1 endpoints (always served) ----
     try {
       if (await handleOAuth(req, res, path)) return;
@@ -607,7 +617,7 @@ export async function startHttpServer(port: number): Promise<void> {
       if (req.method === "POST") {
         const body = await readBody(req);
         if (isInitializeRequest(body)) {
-          // This session's config = its account's saved choices (site, confirm mode), shared
+          // This session's config = its account's saved choices (site), shared
           // by every instance; never the server's own config file.
           const account = accountOf(jwt);
           let api: WebcakeCmsApi | undefined;
@@ -629,8 +639,14 @@ export async function startHttpServer(port: number): Promise<void> {
           let verified: { token: string; ok: Promise<boolean> } | undefined =
             check === "ok" ? { token: jwt!, ok: Promise.resolve(true) } : undefined;
           const verifiedAccount = account && check === "ok" ? account : undefined;
+          const values = verifiedAccount ? await loadPrefs(verifiedAccount) : {};
+          // Confirm mode is the user's own setting on the connector (URL / header), never a stored
+          // value: older versions let a tool save it, so whatever the prefs hold is dropped.
+          const confirmMode = header(req, "x-webcake-confirm-mode");
+          if (confirmMode) values.confirm_mode = confirmMode;
+          else delete values.confirm_mode;
           const scope: ConfigScope = {
-            values: verifiedAccount ? await loadPrefs(verifiedAccount) : {},
+            values,
             persist: (key, value) => {
               const a = api;
               if (!account || !a) return;
@@ -661,7 +677,7 @@ export async function startHttpServer(port: number): Promise<void> {
               await markJwtDead(sessionApi.token);
               return null;
             };
-            const server = createServer(sessionApi, { allowLocalFiles: false, tools: header(req, "x-webcake-tools") }); // remote: never read server-side files
+            const server = createServer(sessionApi, { allowLocalFiles: false, tools: header(req, "x-webcake-tools"), approvalBase: publicBase(req) }); // remote: never read server-side files
             await server.connect(transport);
             await transport.handleRequest(req, res, body);
           });

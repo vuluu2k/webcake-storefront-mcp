@@ -1,5 +1,6 @@
 // Offline checks for the publish guard: preflight blocks what makes /publish fail or ship a broken
 // site, the live page is verified afterwards, and raw source writes get the full validator. Run: npm test.
+process.env.WEBCAKE_CONFIRM_MODE = "auto_apply"; // these tests are about the tools, not the user-confirmation gate
 import { toolsOf } from "./tools-of.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";

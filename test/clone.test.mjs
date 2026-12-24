@@ -940,7 +940,9 @@ test("clone cả site: trang lấy slug một đoạn khớp link của các tra
   assert.deepEqual(g.embeds_into_pages, [{ id: "p1", name: "Trang chủ" }]);
   const gone = JSON.parse((await t.create_global_section.handler({ type: "header", name: "Header", section: "cache:clone-nope", dry_run: true }, {})).content[0].text);
   assert.match(gone.error, /expired or unknown/);
+  process.env.WEBCAKE_CONFIRM_MODE = "auto_apply"; // not about the user-confirmation gate
   const cat = JSON.parse((await t.create_product_category.handler({ name: "Áo nam", slug: "ao-nam" }, {})).content[0].text);
+  delete process.env.WEBCAKE_CONFIRM_MODE;
   assert.equal(cat.slug, "ao-nam");
   assert.deepEqual(commands.find((c) => c.name === "set_category_custom_slug")?.data, { id: cat.category_id, custom_slug: "ao-nam" });
 });

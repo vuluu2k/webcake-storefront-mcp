@@ -1,5 +1,5 @@
 // Tiny JSON-file persistence (no native deps) for the saved connection config
-// (token / session / site / api_url / confirm_mode).
+// (token / session / site / api_url).
 //
 // Stored under a stable home dir so it survives `npx` (ephemeral package cache) and
 // container restarts. A flat JSON file instead of SQLite — keeps the package light
@@ -38,12 +38,14 @@ function writeJson(file: string, data: unknown): void {
 const config: Record<string, string> = readJson<Record<string, string>>(CONFIG_FILE, {});
 
 /** Remote mode: each MCP session reads/writes ITS OWN config (its account's saved site,
- *  confirm mode…) instead of the server's file, so users never see each other's choices. */
+ *  …) instead of the server's file, so users never see each other's choices. */
 export type ConfigScope = { values: Record<string, string>; persist?: (key: string, value: string | null) => void };
 const scopeStore = new AsyncLocalStorage<ConfigScope>();
 export function runWithConfigScope<T>(scope: ConfigScope, fn: () => T): T {
   return scopeStore.run(scope, fn);
 }
+
+export const inConfigScope = (): boolean => !!scopeStore.getStore();
 
 export function getConfig(key: string): string | null {
   const values = scopeStore.getStore()?.values ?? config;

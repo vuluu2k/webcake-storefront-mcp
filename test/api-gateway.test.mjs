@@ -1,3 +1,4 @@
+process.env.WEBCAKE_CONFIRM_MODE = "auto_apply"; // these tests are about the tools, not the user-confirmation gate
 import { toolsOf } from "./tools-of.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -52,6 +53,25 @@ test("api_get: tự điền site_id, pick + max_items cắt gọn kết quả, t
   assert.deepEqual(r.result.data.items[0], { id: 0, name: "P0" });
   assert.equal(r.result.data.total_items, 80);
   assert.match((await run("api_get", { id: "post:/api/v1/dashboard/site/:site_id/products/create" })).text, /api_call/);
+});
+
+test("an id cannot re-route a call: '..', '?', '#' in a path are refused before anything is sent", async () => {
+  let sent = 0;
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => { sent++; return new Response("{}"); };
+  try {
+    const api = new WebcakeCmsApi({ baseUrl: "http://x.test", token: "t", siteId: "S1" });
+    await assert.rejects(api.runFunction("../../dashboard/site/S1/publish", "POST", {}), /not a valid API path/);
+    await assert.rejects(api.request("POST", "/api/v1/site/S1/../../publish?/meta"), /not a valid API path/);
+    await assert.rejects(api.request("POST", "/api/v1/site/S1/%2E%2e/publish"), /not a valid API path/);
+    await assert.rejects(api.request("GET", "/api/v1/site/S1/x#y"), /not a valid API path/);
+    assert.equal(sent, 0);
+    await api.request("GET", "/api/v1/@me", { query: { a: "../?#" } }); // queries are untouched; dots inside a segment are fine
+    await api.request("GET", "/api/v1/site/S1/file.v1.2");
+    assert.equal(sent, 2);
+  } finally {
+    globalThis.fetch = real;
+  }
 });
 
 test("api_call: ghi mặc định dry_run; route có tool riêng / thao tác không hoàn tác bị từ chối; thiếu key bắt buộc bị chặn", async () => {

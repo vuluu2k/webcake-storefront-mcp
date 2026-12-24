@@ -1,5 +1,5 @@
 {
- "tokens": 15214,
+ "tokens": 15046,
  "tools": {
   "page": {
    "required": [
@@ -1126,19 +1126,6 @@
     },
     "api_url": {
      "type": "string"
-    }
-   }
-  },
-  "toggle_confirm_mode": {
-   "required": [
-    "mode"
-   ],
-   "props": {
-    "mode": {
-     "enum": [
-      "always_confirm",
-      "auto_apply"
-     ]
     }
    }
   },

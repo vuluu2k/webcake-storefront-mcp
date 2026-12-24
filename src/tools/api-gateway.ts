@@ -52,6 +52,12 @@ export function opLine(o: ApiOp): string {
   return `${o.id} — ${o.handler}${shown.length ? ` (${shown.join(", ")}${keys.length > 6 ? ", …" : ""})` : ""}${o.tools ? ` ⇒ tool: ${o.tools.slice(0, 3).map(callName).join(", ")}` : ""}`;
 }
 
+/** Whether an api_call's arguments name a non-GET operation (the confirmation gate in registry.ts). */
+export const apiCallWrites = (args: any): boolean => {
+  const method = args?.id ? BY_ID.get(args.id)?.method : String(args?.method || "").toUpperCase();
+  return !!method && method !== "GET"; // an unknown operation is left to api_call's own error
+};
+
 export function searchOps(query: string, limit = 15, method?: string): ApiOp[] {
   const terms = words(query);
   const scored = API_OPS.filter((o) => !method || o.method === method.toUpperCase())

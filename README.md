@@ -222,10 +222,12 @@ remote URL) fills them in for you.
 | **Commerce** | products · orders · collections · promotions · combos | token + session |
 | **Content & store** | blog articles · themes / site style · apps · customers · `send_mail` | token + session |
 | **Backend code** | HTTP-function CRUD (`get_http_function`, `edit_http_function`, `run_function`, `debug_function`…) | token + session |
-| **Context** | `get_current_context` · `list_my_sites` · `switch_site` · `update_auth` · `toggle_confirm_mode` | token |
+| **Context** | `get_current_context` · `list_my_sites` · `switch_site` · `update_auth` | token |
 | **Site plans** | `get_site_subscription` (current plan, status, days left) · `count_my_sites` (by plan / custom domain / trash) · `list_plans` | token |
 
 Every write **defaults to `dry_run=true`** — it previews the exact change and only touches your site when you re-run with `dry_run=false`.
+Building and editing pages only needs that preview. **Store data, deletes, publishing, raw API writes and backend code (writing or running HTTP functions) need your own OK**: your AI app shows a confirmation dialog, or — if it has none — the AI hands you a link to a page where you press Approve. Nothing the AI sends counts as your answer.
+To switch both off, **you** set `WEBCAKE_CONFIRM_MODE=auto_apply` in the MCP config (or `?confirm_mode=auto_apply` on the remote connector URL) — the AI has no tool to change it.
 
 ## 💬 Suggested prompt
 

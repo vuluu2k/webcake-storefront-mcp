@@ -170,22 +170,130 @@ test("core tool budget: image alt/SEO stays on-demand", () => {
   assert.ok(names.length <= 136, `core grew to ${names.length} tools — move a group on-demand or raise this deliberately`);
 });
 
-test("store-management writes wait for confirm:true; page building is not gated", async () => {
+test("a client with no dialog: the user approves on the approval page; the AI's confirm:true is not an answer", async () => {
   const { runWithConfigScope } = await import("../dist/db.js");
   const calls = [];
-  const api = new Proxy({}, { get: (_, k) => async (...a) => { calls.push(k); return { data: {} }; } });
+  const api = new Proxy({}, { get: (_, k) => (k === "siteId" ? "S1" : k === "token" ? "" : async (...a) => { calls.push(k); return { data: {} }; }) });
   const s = createServer(api, {});
-  const product = (args) => meta(s, "product").handler({ action: "create_product", name: "Áo", price: 100000, ...args }, {});
-  await runWithConfigScope({ values: { confirm_mode: "always_confirm" } }, async () => {
-    const r = safe((await product({})).content[0].text);
-    assert.equal(r.confirm_required, true);
-    assert.equal(r.would_run_with.name, "Áo");
-    assert.equal(calls.length, 0, "the preview must not call the backend");
-    await product({ confirm: true });
-    assert.ok(calls.length > 0, "confirm:true runs it");
-    assert.ok(!("confirm" in toolEntries(s).get("create_page").shape), "page tools keep their old flow");
-  });
+  const product = async (args) => safe((await meta(s, "product").handler({ action: "create_product", name: "Áo <b>", price: 100000, ...args }, {})).content[0].text);
+  const press = (url, answer) => fetch(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: `answer=${answer}` }).then((r) => r.text());
+
+  const first = await product({});
+  assert.equal(first.approval_required, true);
+  assert.match(first.approve_url, /^http:\/\/127\.0\.0\.1:\d+\/approve\/[\w-]{20,}$/);
+  assert.equal((await product({ confirm: true })).approve_url, first.approve_url, "confirm:true changes nothing; the same call keeps its link");
+  const shown = await (await fetch(first.approve_url)).text();
+  assert.match(shown, /create_product/);
+  assert.ok(shown.includes("&#60;b&#62;") && !shown.includes("<b>"), "arguments are escaped on the page");
+  assert.equal((await product({})).approval_required, true, "opening the page (GET) is not an answer");
+  assert.equal(calls.length, 0, "nothing ran yet");
+
+  assert.match(await press(first.approve_url, "yes"), /Approved/);
+  await product({});
+  assert.ok(calls.length > 0, "after the user's Approve the same call runs");
   calls.length = 0;
+  const again = await product({});
+  assert.ok(again.approval_required && again.approve_url !== first.approve_url && calls.length === 0, "an approval is used once");
+  assert.equal((await product({ price: 1 })).approval_required, true, "other arguments = another approval");
+
+  // one Approve answers ONE call, even when identical calls arrive together
+  const third = await product({ price: 2 });
+  await press(third.approve_url, "yes");
+  calls.length = 0;
+  const together = await Promise.all([product({ price: 2 }), product({ price: 2 }), product({ price: 2 })]);
+  assert.equal(together.filter((r) => r.approval_required).length, 2, "the other two get a new link");
+  assert.ok(calls.length > 0, "and one ran");
+  // a form on another site cannot press the button
+  const other = await product({ price: 3 });
+  const forged = await fetch(other.approve_url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", origin: "https://evil.example" }, body: "answer=yes" });
+  assert.equal(forged.status, 403);
+  assert.equal((await product({ price: 3 })).approval_required, true);
+  const own = await fetch(other.approve_url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", origin: new URL(other.approve_url).origin }, body: "answer=yes" });
+  assert.match(await own.text(), /Approved/);
+  // the page shows the whole call, however long an earlier value is
+  const long = await product({ description: "x".repeat(5000), price: 4 });
+  const whole = await (await fetch(long.approve_url)).text();
+  assert.ok(/x{5000}/.test(whole) && whole.includes("&#34;price&#34;: 4"), "nothing is cut on the page");
+
+  calls.length = 0;
+  await press(again.approve_url, "no");
+  assert.equal((await product({})).declined, true);
+  assert.equal(calls.length, 0);
+  assert.equal((await fetch(first.approve_url)).status, 404, "a spent link is gone");
+  assert.ok(!("confirm" in toolEntries(s).get("create_page").shape), "page building is not gated");
+
   await runWithConfigScope({ values: { confirm_mode: "auto_apply" } }, () => product({}));
   assert.ok(calls.length > 0, "auto_apply skips the gate");
+});
+
+test("gated writes ask the PERSON through the client's dialog; the AI's confirm:true is not an answer", async () => {
+  const { runWithConfigScope } = await import("../dist/db.js");
+  const calls = [];
+  const api = new Proxy({}, { get: (_, k) => (k === "siteId" ? "S1" : async (...a) => { calls.push(k); return { data: {} }; }) });
+  const s = createServer(api, {});
+  const asked = [];
+  let action = "decline";
+  s.server.getClientCapabilities = () => ({ elicitation: { form: {} } });
+  s.server.elicitInput = async (p, o) => { asked.push([p.message, o.relatedRequestId]); return { action }; };
+  const run = (tool, args) => meta(s, tool).handler(args, { requestId: 7 });
+  const product = { action: "create_product", name: "Áo", price: 100000 };
+
+  const no = safe((await run("product", { ...product, confirm: true })).content[0].text);
+  assert.equal(no.declined, true, "confirm:true from the AI does not replace the user's answer");
+  assert.equal(calls.length, 0);
+  assert.match(asked[0][0], /create_product[\s\S]*Áo/);
+  assert.equal(asked[0][1], 7, "the question rides on the tool call's own request");
+
+  action = "accept";
+  await run("product", product);
+  assert.ok(calls.length > 0, "the user's OK runs it, no second call needed");
+
+  // deleting and going live are asked about; building is not; a dry run or a read is not
+  for (const [tool, args, wants] of [
+    ["page", { action: "delete_page", page_id: "p1" }, true],
+    ["invoke_tool", { name: "delete_page", arguments: { page_id: "p1" } }, true],
+    ["publish_site", { dry_run: false }, true],
+    ["cms_function", { action: "run_function", function_name: "Products", method: "GET" }, true],
+    ["cms_function", { action: "update_http_function", content: "export const get_X = () => 1" }, true],
+    ["cms_function", { action: "get_http_function" }, false],
+    ["publish_site", { dry_run: true }, false],
+    ["page", { action: "create_page", name: "Mới", slug: "moi" }, false],
+    ["api_call", { method: "GET", path: "/api/v1/@me", dry_run: false }, false],
+  ]) {
+    asked.length = 0;
+    await run(tool, args);
+    assert.equal(asked.length > 0, wants, `${tool} ${JSON.stringify(args)}`);
+  }
+  const write = (await import("../dist/tools/api-gateway.js")).apiCallWrites;
+  assert.equal(write({ method: "DELETE", path: "/x" }), true);
+  assert.equal(write({ id: "no-such-op" }), false);
+
+  // the dialog names the site and every key: a long value is cut with a note, later keys still show
+  asked.length = 0;
+  await run("product", { ...product, name: "y".repeat(2000) });
+  assert.match(asked[0][0], /Site: S1\n[\s\S]*\(\+1600 chars\)[\s\S]*"price": 100000/);
+  // the site changed while the user was answering → the approved change is not made elsewhere
+  let siteId = "S1";
+  const moving = new Proxy({}, { get: (_, k) => (k === "siteId" ? siteId : async () => { calls.push(k); return { data: {} }; }) });
+  const s2 = createServer(moving, {});
+  s2.server.getClientCapabilities = () => ({ elicitation: { form: {} } });
+  s2.server.elicitInput = async () => { siteId = "S2"; return { action: "accept" }; };
+  calls.length = 0;
+  const moved = safe((await meta(s2, "page").handler({ action: "delete_page", page_id: "p1" }, {})).content[0].text);
+  assert.ok(moved.declined && calls.length === 0);
+  // a call cancelled while the dialog was open does not run on a late Accept
+  const gone = new AbortController();
+  s.server.elicitInput = async () => { gone.abort(); return { action: "accept" }; };
+  calls.length = 0;
+  await meta(s, "page").handler({ action: "delete_page", page_id: "p1" }, { signal: gone.signal });
+  assert.equal(calls.length, 0);
+  s.server.elicitInput = async (p, o) => { asked.push([p.message, o.relatedRequestId]); return { action }; };
+
+  asked.length = 0;
+  await runWithConfigScope({ values: { confirm_mode: "auto_apply" } }, () => run("page", { action: "delete_page", page_id: "p1" }));
+  assert.equal(asked.length, 0, "auto_apply, set by the user, switches the question off");
+});
+
+test("no tool lets the AI change the confirm mode", () => {
+  assert.ok(![...toolEntries(build()).keys()].some((n) => /confirm_mode/.test(n)));
 });

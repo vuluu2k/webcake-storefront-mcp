@@ -631,7 +631,7 @@ events/bindings = REPLACE the whole array — pass the COMPLETE list (read it fi
     {
       page_id: z.string().describe("Page ID"),
       element_id: z.string().describe("Element ID to update (e.g. 'TEXT-3', 'BUTTON-1')"),
-      dry_run: z.boolean().optional().describe("Preview only (true) or apply changes (false). Defaults to confirm_mode setting. Use toggle_confirm_mode to change default."),
+      dry_run: z.boolean().optional().describe("Preview only (true) or apply changes (false). Defaults to confirm_mode setting."),
       style: z.record(z.string(), z.any()).optional().describe(STYLE_DESC),
       config: z.record(z.string(), z.any()).optional().describe(CONFIG_DESC),
       specials: z.record(z.string(), z.any()).optional().describe("Specials to merge (text, custom_class, custom_css, etc.)"),

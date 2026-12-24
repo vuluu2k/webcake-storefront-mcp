@@ -116,6 +116,16 @@ test("remote: mỗi session đọc/ghi cấu hình riêng, không đụng file c
   assert.equal(getConfig("site_id"), "server-site");
 });
 
+test("confirm mode: giá trị tool cũ đã lưu bị bỏ qua, chỉ env do người dùng đặt mới có hiệu lực", async () => {
+  const { getConfirmMode } = await import("../dist/tools/context.js");
+  setConfig("confirm_mode", "auto_apply"); // thứ toggle_confirm_mode bản cũ để lại trong file cấu hình
+  assert.equal(getConfirmMode(), "always_confirm");
+  process.env.WEBCAKE_CONFIRM_MODE = "auto_apply";
+  assert.equal(getConfirmMode(), "auto_apply");
+  delete process.env.WEBCAKE_CONFIRM_MODE;
+  assert.equal(runWithConfigScope({ values: { confirm_mode: "auto_apply" } }, getConfirmMode), "auto_apply"); // remote: URL connector
+});
+
 test("token env hết hạn nhường token mới đã lưu sau khi gia hạn", () => {
   process.env.WEBCAKE_TOKEN = OLD;
   process.env.WEBCAKE_SESSION_ID = "w-old";

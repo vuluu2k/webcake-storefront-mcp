@@ -1,5 +1,5 @@
 /**
- * Per-ACCOUNT preferences for the remote server (the saved site, confirm mode). In stdio
+ * Per-ACCOUNT preferences for the remote server (the saved site). In stdio
  * these live in the local config file; on a shared server that file would be shared by
  * every user, so remote sessions keep them here instead, keyed by the JWT's account_id.
  * Postgres (durable, shared by every instance) → Redis → process memory.
@@ -9,7 +9,7 @@
 import { getPg } from "./postgres.js";
 import { getRedis } from "./redis.js";
 
-const KEYS = new Set(["site_id", "site_name", "site_domain", "confirm_mode"]);
+const KEYS = new Set(["site_id", "site_name", "site_domain"]);
 const REDIS_PREFIX = "wc:sf:prefs:";
 const mem = new Map<string, Record<string, string>>();
 

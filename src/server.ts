@@ -53,6 +53,9 @@ export interface ServerOptions {
    *  search_tools/invoke_tool. Forms: "all" | "core,marketing" | "+marketing,-store".
    *  Falls back to the WEBCAKE_TOOLS env var when unset. */
   tools?: string;
+  /** Public origin serving the approval page (`/approve/<id>`, remote). Unset = stdio: a loopback
+   *  listener is started on first use. */
+  approvalBase?: string;
 }
 
 /** Build a fully-wired MCP server bound to the given API client. */
@@ -79,7 +82,7 @@ export function createServer(api: WebcakeCmsApi, opts: ServerOptions = {}): McpS
     }
   };
 
-  installTools(server, api, handle, { allowLocalFiles: opts.allowLocalFiles === true, tools: toolsSpec });
+  installTools(server, api, handle, { allowLocalFiles: opts.allowLocalFiles === true, tools: toolsSpec, approvalBase: opts.approvalBase });
 
   return server;
 }
