@@ -31,6 +31,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { getPg, ensureOAuthSchema, type PgPool } from "../persistence/postgres.js";
 import { getRedis, type RedisLike } from "../persistence/redis.js";
 import { seal, sha256hex, unseal } from "./token-crypto.js";
+import { assertPublicUrl, ssrfGuardOn } from "../ssrf.js";
 
 // ---- TTLs (override via env where useful) ----------------------------------
 const TEN_MIN = 10 * 60 * 1000;
@@ -414,7 +415,7 @@ export async function pendingClientInfo(state: string | null | undefined): Promi
   const store = await getStore();
   const p = await store.peekPending(state);
   if (!p) return undefined;
-  const client = await store.getClient(p.client_id);
+  const client = await resolveClient(store, p.client_id);
   const name = client?.client_name ? [...client.client_name].slice(0, 60).join("") : undefined;
   return { client_host: new URL(p.redirect_uri).hostname, client_name: name };
 }
@@ -485,6 +486,129 @@ export function isAllowedRedirect(uri: string): boolean {
   return REDIRECT_HOSTS.has(host) || REDIRECT_HOST_SUFFIXES.some((s) => host === s || host.endsWith("." + s));
 }
 
+// ---- Client ID Metadata Documents -------------------------------------------
+// MCP authorization (2025-11-25 on) / draft-ietf-oauth-client-id-metadata-document: a client_id that
+// is an https URL IS the registration — the JSON document at that URL names the client and its
+// redirect_uris. Nothing is stored and /register is not called. The redirect policy is the one of
+// registered clients (isAllowedRedirect), so a document cannot open a new place to send a code to.
+const CIMD_TTL = TEN_MIN;
+const CIMD_FAIL_TTL = 60 * 1000; // a document that failed is not fetched again for a minute
+const CIMD_MAX_BYTES = 64 * 1024;
+const CIMD_MAX_CACHE = 500;
+const CIMD_MAX_FETCHES = 8; // at once: /authorize is open to anyone, each new URL costs one outbound GET
+const cimdCache = new Map<string, { client: OAuthClient | string; expiresAt: number }>();
+const cimdInflight = new Map<string, Promise<OAuthClient | string>>();
+
+/** A client_id that names a metadata document: a canonical https URL with a path, no credentials,
+ *  no fragment. http on loopback only while the SSRF guard is off (local dev, tests). */
+export function isClientIdUrl(id: string): boolean {
+  if (id.length > 2048) return false;
+  let u: URL;
+  try {
+    u = new URL(id);
+  } catch {
+    return false;
+  }
+  const local = !ssrfGuardOn() && u.protocol === "http:" && LOOPBACK_HOSTS.has(u.hostname);
+  return (u.protocol === "https:" || local) && u.href === id && u.pathname !== "/" && !u.username && !u.password && !u.hash;
+}
+
+/** The client a metadata document describes, or (a string) why it is refused. */
+export function clientFromDocument(url: string, doc: any): OAuthClient | string {
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return "not a JSON object";
+  if (doc.client_id !== url) return "client_id is not the document's own URL";
+  if (typeof doc.client_name !== "string" || !doc.client_name.trim()) return "client_name is missing";
+  const uris = Array.isArray(doc.redirect_uris) ? doc.redirect_uris.filter((u: unknown): u is string => typeof u === "string" && isAllowedRedirect(u)) : [];
+  if (!uris.length) return "no redirect_uri of a known MCP client or loopback";
+  // the document is the client's to write: keep what is cached and shown small
+  return { client_id: url, client_name: [...doc.client_name.trim()].slice(0, 200).join(""), redirect_uris: uris.slice(0, 20), created_at: now() };
+}
+
+/** GET the document: public addresses only (ssrf.ts), no redirect followed, 5 s, 64 KB. */
+async function fetchClientDocument(url: string): Promise<OAuthClient | string> {
+  try {
+    await assertPublicUrl(url);
+    const res = await fetch(url, { redirect: "manual", headers: { accept: "application/json" }, signal: AbortSignal.timeout(5000) });
+    if (res.status !== 200 || !res.body) {
+      await res.body?.cancel();
+      return `HTTP ${res.status}`;
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = res.body.getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > CIMD_MAX_BYTES) {
+        await reader.cancel();
+        return `larger than ${CIMD_MAX_BYTES} bytes`;
+      }
+      chunks.push(value);
+    }
+    let doc: unknown;
+    try {
+      doc = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    } catch {
+      return "not valid JSON"; // never the parser's message: it quotes the body
+    }
+    return clientFromDocument(url, doc);
+  } catch (e) {
+    return (e as Error)?.message ?? String(e);
+  }
+}
+
+/** The client for a client_id: a registered one, or the one its metadata document describes.
+ *  Why a document was refused goes to the server log only — the reason can name what an internal
+ *  host answered, and /authorize is open to anyone. Because it is open, a flood of made-up URLs must
+ *  not shut a real client out: one fetch per id at a time, a document that worked keeps working
+ *  while it cannot be fetched again (no free slot, or a failed refetch), and failures never push a
+ *  working document out of the cache. */
+async function resolveClient(store: OAuthStore, id: string): Promise<OAuthClient | undefined> {
+  if (!isClientIdUrl(id)) return store.getClient(id);
+  const hit = cimdCache.get(id);
+  if (hit && hit.expiresAt > now()) return typeof hit.client === "string" ? undefined : hit.client;
+  const stale = hit && typeof hit.client !== "string" ? hit.client : undefined;
+  let fetching = cimdInflight.get(id);
+  if (!fetching) {
+    if (cimdInflight.size >= CIMD_MAX_FETCHES) return stale;
+    fetching = fetchClientDocument(id).finally(() => cimdInflight.delete(id));
+    cimdInflight.set(id, fetching);
+  }
+  const client = await fetching;
+  if (typeof client === "string") {
+    console.error(`[oauth] client metadata document ${JSON.stringify(id)} refused: ${client}`);
+    if (stale) return stale;
+  }
+  if (cimdCache.size >= CIMD_MAX_CACHE) {
+    for (const [k, v] of cimdCache) if (typeof v.client === "string" || v.expiresAt <= now()) cimdCache.delete(k);
+    // ponytail: still full of live documents → the oldest goes (it is fetched again when next used);
+    // in memory per instance — an LRU / Redis if that many metadata-document clients ever connect.
+    while (cimdCache.size >= CIMD_MAX_CACHE) cimdCache.delete(cimdCache.keys().next().value!);
+  }
+  cimdCache.delete(id); // re-insert at the end: the Map's order is the eviction order
+  cimdCache.set(id, { client, expiresAt: now() + (typeof client === "string" ? CIMD_FAIL_TTL : CIMD_TTL) });
+  return typeof client === "string" ? undefined : client;
+}
+
+/** Does `uri` match a redirect_uri of `client`? Exact — except that a metadata-document client's
+ *  loopback redirect matches on any port: a native app picks its port at run time (RFC 8252 §7.3)
+ *  and its document cannot list them all. Registered clients stay exact. */
+function redirectMatches(client: OAuthClient, uri: string): boolean {
+  if (client.redirect_uris.includes(uri)) return true;
+  if (!isClientIdUrl(client.client_id)) return false;
+  const loopback = (s: string) => {
+    try {
+      const u = new URL(s);
+      return u.protocol === "http:" && LOOPBACK_HOSTS.has(u.hostname) ? `${u.hostname}${u.pathname}${u.search}` : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  const want = loopback(uri);
+  return want !== undefined && client.redirect_uris.some((r) => loopback(r) === want);
+}
+
 /** Cookie set at /authorize and required at the callback: ties a pending request to the browser that started it. */
 export function pendingCookieName(internalState: string): string {
   return `wc_oauth_${s256(internalState).slice(0, 16)}`;
@@ -506,11 +630,17 @@ export type StartAuthorizeResult =
 
 export async function startAuthorize(p: StartAuthorizeParams): Promise<StartAuthorizeResult> {
   const store = await getStore();
-  const client = p.client_id ? await store.getClient(p.client_id) : undefined;
+  const client = p.client_id ? await resolveClient(store, p.client_id) : undefined;
   if (!client) {
-    return { ok: false, error: "invalid_client", error_description: "Unknown client_id. Register first via /register.", redirectable: false };
+    return {
+      ok: false,
+      error: "invalid_client",
+      error_description:
+        "Unknown client_id. Register via /register, or use the https URL of a client metadata document as client_id (JSON under 64 KB, served directly, with client_id equal to that URL, client_name, and a redirect_uri of a known MCP client or loopback).",
+      redirectable: false,
+    };
   }
-  if (!p.redirect_uri || !isAllowedRedirect(p.redirect_uri) || !client.redirect_uris.includes(p.redirect_uri)) {
+  if (!p.redirect_uri || !isAllowedRedirect(p.redirect_uri) || !redirectMatches(client, p.redirect_uri)) {
     return { ok: false, error: "invalid_request", error_description: "redirect_uri does not match a registered URI.", redirectable: false };
   }
   if (p.response_type !== "code") {
@@ -755,6 +885,7 @@ export function authServerMetadata(issuer: string): Record<string, unknown> {
     authorization_endpoint: `${issuer}/authorize`,
     token_endpoint: `${issuer}/token`,
     registration_endpoint: `${issuer}/register`,
+    client_id_metadata_document_supported: true, // a client_id may be the https URL of its metadata document
     revocation_endpoint: `${issuer}/revoke`,
     response_types_supported: ["code"],
     grant_types_supported: ["authorization_code", "refresh_token"],

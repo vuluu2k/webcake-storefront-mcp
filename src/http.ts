@@ -463,6 +463,8 @@ export async function startHttpServer(port: number): Promise<void> {
 
   const httpServer = createHttpServer(async (req, res) => {
     const path = (req.url ?? "").split("?")[0];
+    // HSTS (RFC 6797) on every https response: the host is never to be reached over plain http.
+    if (publicBase(req).startsWith("https://")) res.setHeader("strict-transport-security", "max-age=31536000; includeSubDomains");
     if (serveGuideAsset(req, res, path)) return;
 
     // ---- Favicon / brand icon ----
