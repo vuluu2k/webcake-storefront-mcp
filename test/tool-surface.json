@@ -1003,6 +1003,9 @@
     },
     "params": {
      "type": "any"
+    },
+    "edit_action": {
+     "type": "any"
     }
    }
   },

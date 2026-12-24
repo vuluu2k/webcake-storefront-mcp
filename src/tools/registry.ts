@@ -41,7 +41,7 @@ import { getConfig } from "../db.js";
 import { accountOf } from "../persistence/prefs.js";
 import { userApproval, localApprovalBase } from "../approval.js";
 import { readFileSync } from "node:fs";
-import { FAMILIES, familyTool, exampleArgs } from "./families.js";
+import { FAMILIES, familyTool, examplesOf, familyExamples, aliasNote } from "./families.js";
 
 /** Tool names folded into api_get / api_call → their route (invoke_tool points callers there). */
 const retired: Record<string, string> = (() => {
@@ -252,7 +252,7 @@ function gateWrite(server: McpServer, api: WebcakeCmsApi, e: ToolEntry, approval
 
 /** A sample call in inputSchema.examples (JSON Schema keyword): where verifymcp.io's usage-examples
  *  check looks — an "Example:" line in the description scores as no example. */
-const withExample = <T extends z.ZodObject<any>>(schema: T, example: Record<string, unknown>): T => schema.meta({ examples: [example] }) as T;
+const withExample = <T extends z.ZodObject<any>>(schema: T, ...examples: Record<string, unknown>[]): T => schema.meta({ examples }) as T;
 
 /** Build a compact capability index (group list with loaded/on-demand tags) to inject into the
  *  system prompt so the model always knows which domains exist and when to use search_tools. */
@@ -311,7 +311,7 @@ export function installTools(
     if (native.has(e.group) && !folded.has(e.name)) {
       // .strict(): an argument the tool doesn't take is REFUSED with its name, not silently
       // dropped (a dropped page_id/site_id made a call act on the wrong page).
-      server.registerTool(e.name, { description: e.description, inputSchema: withExample(z.object(e.shape).strict(), exampleArgs(e.shape)), annotations: toolAnnotations(e.name) }, e.handler as any);
+      server.registerTool(e.name, { description: e.description, inputSchema: withExample(z.object(e.shape).strict(), ...examplesOf(e.name, e.shape)), annotations: toolAnnotations(e.name) }, e.handler as any);
       nativeCount++;
     }
   }
@@ -404,7 +404,8 @@ export function installTools(
           native: native.has(e.group),
           annotations: toolAnnotations(e.name),
           description: e.description,
-          ...(folded.has(e.name) ? { call_as: `${folded.get(e.name)}({ action: "${e.name}", … })` } : {}),
+          ...(folded.has(e.name) ? { call_as: `${folded.get(e.name)}({ action: "${e.name}", … })${aliasNote(e.name)}` } : {}),
+          examples: folded.has(e.name) ? familyExamples(e) : examplesOf(e.name, e.shape),
           input_schema: jsonSchema(e),
         }));
       })
