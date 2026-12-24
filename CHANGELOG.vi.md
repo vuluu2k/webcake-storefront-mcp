@@ -5,6 +5,23 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.28.0] - 2026-12-24
+
+### Added
+- Khi client không có hộp thoại xác nhận (MCP elicitation), tool cần duyệt trả về `approve_url` dẫn đến trang để bạn đồng ý hoặc từ chối, và một lần đồng ý chỉ áp dụng cho một lệnh gọi với đúng tham số trên đúng site, dùng một lần, trong vòng 10 phút.
+- Bạn có thể tắt xác nhận bằng cách tự đặt `auto_apply` qua biến môi trường `WEBCAKE_CONFIRM_MODE` ở chế độ stdio, hoặc qua `?confirm_mode=` hay header `x-webcake-confirm-mode` trên server `serve` từ xa.
+
+### Changed
+- Ở chế độ `always_confirm` (mặc định), các thao tác ghi dữ liệu cửa hàng giờ chỉ chạy sau khi chính bạn đồng ý, và tham số `confirm` do AI truyền vào bị bỏ qua.
+- `delete_page`, `delete_collection`, `delete_article`, `delete_global_source`, `delete_global_section`, `uninstall_app`, `publish_site`, các lệnh ghi qua `api_call`, `create_cms_file`, `update_cms_file`, `edit_http_function`, `update_http_function`, `run_function` và `restore_file_version` giờ cũng chờ bạn đồng ý ở chế độ `always_confirm`, còn việc dựng và sửa trang thì không.
+- Giá trị `confirm_mode` do phiên bản cũ lưu lại giờ bị bỏ qua, nên nếu trước đây đã lưu `auto_apply` thì bạn cần đặt lại trong cấu hình MCP hoặc URL connector.
+
+### Removed
+- Bỏ tool `toggle_confirm_mode`, nên AI không còn đổi được chế độ xác nhận.
+
+### Fixed
+- Request API có đường dẫn chứa `..`, `?`, `#` hoặc dấu gạch chéo ngược giờ bị từ chối, nên một ID được cài cắm không còn chuyển được lệnh gọi tool sang route khác để vượt qua các lớp bảo vệ.
+
 ## [2.27.0] - 2026-12-23
 
 ### Changed

@@ -5,6 +5,23 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.28.0] - 2026-12-24
+
+### Added
+- When the client has no confirmation dialog (MCP elicitation), a gated tool returns an `approve_url` to a page where you approve or decline, and an approval covers one call with the same arguments on the same site, once, within 10 minutes.
+- You can turn confirmation off by setting `auto_apply` yourself with the `WEBCAKE_CONFIRM_MODE` environment variable in stdio mode, or with `?confirm_mode=` or the `x-webcake-confirm-mode` header on the remote `serve` server.
+
+### Changed
+- In `always_confirm` mode (the default), store data writes now run only after you approve them yourself, and the `confirm` argument sent by the AI is ignored.
+- `delete_page`, `delete_collection`, `delete_article`, `delete_global_source`, `delete_global_section`, `uninstall_app`, `publish_site`, `api_call` writes, `create_cms_file`, `update_cms_file`, `edit_http_function`, `update_http_function`, `run_function` and `restore_file_version` now also wait for your approval in `always_confirm` mode, while building and editing pages does not.
+- A `confirm_mode` value saved by an earlier version is now ignored, so if you had saved `auto_apply` you need to set it again in your MCP config or connector URL.
+
+### Removed
+- The `toggle_confirm_mode` tool is removed, so the AI can no longer change the confirmation mode.
+
+### Fixed
+- API requests whose path contains `..`, `?`, `#` or a backslash are now refused, so a crafted ID can no longer redirect a tool call to a different route and bypass its safeguards.
+
 ## [2.27.0] - 2026-12-23
 
 ### Changed
