@@ -5,6 +5,21 @@
 Mọi thay đổi đáng chú ý của dự án được ghi lại trong file này.
 Định dạng dựa trên [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 và dự án tuân theo [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.29.0] - 2026-12-24
+
+### Added
+- Server `serve` từ xa giờ nhận URL https của một Client ID Metadata Document làm `client_id` OAuth, nên client kết nối được mà không cần gọi `/register`, miễn là tài liệu có khai báo một redirect URI được phép, với địa chỉ loopback khớp ở mọi cổng.
+- Server `serve` từ xa giờ gửi header `Strict-Transport-Security` trên mọi phản hồi https.
+- Kết quả của `search_tools` và đầu ra `help: true` của một nhóm tool giờ kèm các lệnh gọi mẫu trong `examples`, và lỗi sai tham số của nhóm tool hiển thị một lệnh mẫu.
+
+### Changed
+- Ví dụ trong `tools/list`, gồm cả ví dụ cho luồng clone trang và tạo site, giờ là các lệnh gọi sát thực tế thay cho các giá trị giữ chỗ sinh tự động.
+- Mô tả tham số của các nhóm tool giờ mở đầu bằng kiểu dữ liệu cần truyền, ví dụ `integer:` hoặc `boolean:`, khi đó không phải chuỗi thường và các action thống nhất với nhau.
+
+### Fixed
+- `edit_http_function` giờ gọi được qua `cms_function`, trong đó tham số `action` riêng của nó có tên là `edit_action`, còn `invoke_tool` vẫn nhận `action`.
+- `cms_function` giờ trả về lỗi liệt kê các action hợp lệ khi `action` bị thiếu hoặc không tồn tại, thay vì bị lỗi đột ngột.
+
 ## [2.28.0] - 2026-12-24
 
 ### Added

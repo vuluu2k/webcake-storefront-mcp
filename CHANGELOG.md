@@ -5,6 +5,21 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+## [2.29.0] - 2026-12-24
+
+### Added
+- The remote `serve` server now accepts the https URL of a Client ID Metadata Document as an OAuth `client_id`, so a client can connect without calling `/register` as long as the document lists an allowed redirect URI, with loopback addresses matching on any port.
+- The remote `serve` server now sends a `Strict-Transport-Security` header on every https response.
+- `search_tools` results and a tool family's `help: true` output now include sample calls under `examples`, and a family's invalid-arguments error shows one.
+
+### Changed
+- The examples in `tools/list`, including those for the page-cloning and site-creation flows, are now realistic calls in place of generated placeholders.
+- Parameter descriptions on tool families now start with the expected type, such as `integer:` or `boolean:`, when it is not a plain string and the actions agree on it.
+
+### Fixed
+- `edit_http_function` can now be called through `cms_function`, where its own `action` argument is named `edit_action`, while `invoke_tool` still takes `action`.
+- `cms_function` now returns an error listing the valid actions when `action` is missing or unknown, instead of crashing.
+
 ## [2.28.0] - 2026-12-24
 
 ### Added
